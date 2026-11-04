@@ -139,7 +139,6 @@ export default function Gym({ onBurst }) {
           exercises={workoutExercises}
           sets={mySets}
           canEdit={mine}
-          today={today}
           onBegin={begin}
           onPick={() => setPicking(true)}
           onOpenSession={setOpenId}
@@ -228,7 +227,7 @@ export default function Gym({ onBurst }) {
 
 function TodayView({
   session, workouts, todayPlan, todaySessions, sessions, blocks, exercises, sets,
-  canEdit, today, onBegin, onPick, onOpenSession, onCloseSession, onOpenSet, onOpenWorkout,
+  canEdit, onBegin, onPick, onOpenSession, onCloseSession, onOpenSet, onOpenWorkout,
   onAddExercise, onBurst,
 }) {
   if (!workouts.length && !sessions.length) {
