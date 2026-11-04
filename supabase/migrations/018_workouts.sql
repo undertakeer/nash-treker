@@ -105,20 +105,35 @@ alter table public.workout_sessions  enable row level security;
 alter table public.workout_sets      enable row level security;
 
 -- как у лечения: видят оба, пишет и отмечает только владелец
-do $$
-declare t text;
-begin
-  foreach t in array array['workouts', 'workout_blocks', 'workout_exercises',
-                           'workout_sessions', 'workout_sets']
-  loop
-    execute format('drop policy if exists "%s read" on public.%I', t, t);
-    execute format('drop policy if exists "%s write" on public.%I', t, t);
-    execute format('create policy "%s read" on public.%I for select to authenticated using (true)', t, t);
-    execute format(
-      'create policy "%s write" on public.%I for all to authenticated
-         using (owner_id = auth.uid()) with check (owner_id = auth.uid())', t, t);
-  end loop;
-end $$;
+drop policy if exists "workouts read"  on public.workouts;
+drop policy if exists "workouts write" on public.workouts;
+create policy "workouts read"  on public.workouts for select to authenticated using (true);
+create policy "workouts write" on public.workouts for all to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists "workout_blocks read"  on public.workout_blocks;
+drop policy if exists "workout_blocks write" on public.workout_blocks;
+create policy "workout_blocks read"  on public.workout_blocks for select to authenticated using (true);
+create policy "workout_blocks write" on public.workout_blocks for all to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists "workout_exercises read"  on public.workout_exercises;
+drop policy if exists "workout_exercises write" on public.workout_exercises;
+create policy "workout_exercises read"  on public.workout_exercises for select to authenticated using (true);
+create policy "workout_exercises write" on public.workout_exercises for all to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists "workout_sessions read"  on public.workout_sessions;
+drop policy if exists "workout_sessions write" on public.workout_sessions;
+create policy "workout_sessions read"  on public.workout_sessions for select to authenticated using (true);
+create policy "workout_sessions write" on public.workout_sessions for all to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists "workout_sets read"  on public.workout_sets;
+drop policy if exists "workout_sets write" on public.workout_sets;
+create policy "workout_sets read"  on public.workout_sets for select to authenticated using (true);
+create policy "workout_sets write" on public.workout_sets for all to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
 
 do $$
 begin
