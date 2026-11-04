@@ -73,6 +73,11 @@ export function StoreProvider({ children }) {
   const [envelopes, setEnvelopes] = useState(() => readCache("envelopes", []));
   const [finOps, setFinOps] = useState(() => readCache("finOps", []));
   const [finGoals, setFinGoals] = useState(() => readCache("finGoals", []));
+  const [workouts, setWorkouts] = useState(() => readCache("workouts", []));
+  const [workoutBlocks, setWorkoutBlocks] = useState(() => readCache("workoutBlocks", []));
+  const [workoutExercises, setWorkoutExercises] = useState(() => readCache("workoutExercises", []));
+  const [workoutSessions, setWorkoutSessions] = useState(() => readCache("workoutSessions", []));
+  const [workoutSets, setWorkoutSets] = useState(() => readCache("workoutSets", []));
   // положение нижнего меню: у каждого телефона свой вырез, подгоняется руками
   const [tabGap, setTabGapState] = useState(() => readCache("tabGap", TAB_GAP_DEFAULT));
   // таблицы, которых нет в базе: миграция ещё не прогнана
@@ -128,11 +133,17 @@ export function StoreProvider({ children }) {
   useEffect(() => writeCache("envelopes", envelopes), [envelopes]);
   useEffect(() => writeCache("finOps", finOps), [finOps]);
   useEffect(() => writeCache("finGoals", finGoals), [finGoals]);
+  useEffect(() => writeCache("workouts", workouts), [workouts]);
+  useEffect(() => writeCache("workoutBlocks", workoutBlocks), [workoutBlocks]);
+  useEffect(() => writeCache("workoutExercises", workoutExercises), [workoutExercises]);
+  useEffect(() => writeCache("workoutSessions", workoutSessions), [workoutSessions]);
+  useEffect(() => writeCache("workoutSets", workoutSets), [workoutSets]);
 
   // ---------- загрузка ----------
   const loadAll = useCallback(async () => {
     if (!uid) return;
-    const [p, h, c, e, a, pr, fz, w, pu, g, t, pl, wl, md, mt, me, fe, fo, fg] = await Promise.all([
+    const [p, h, c, e, a, pr, fz, w, pu, g, t, pl, wl, md, mt, me, fe, fo, fg,
+           wo, wb, wx, wss, wst] = await Promise.all([
       supabase.from("profiles").select("*").order("created_at"),
       supabase.from("habits").select("*").order("position").order("created_at"),
       supabase.from("checkins").select("*"),
@@ -152,6 +163,11 @@ export function StoreProvider({ children }) {
       supabase.from("fin_envelopes").select("*").order("position"),
       supabase.from("fin_ops").select("*").order("day", { ascending: false }),
       supabase.from("fin_goals").select("*").order("position"),
+      supabase.from("workouts").select("*").order("position").order("created_at"),
+      supabase.from("workout_blocks").select("*").order("position"),
+      supabase.from("workout_exercises").select("*").order("position"),
+      supabase.from("workout_sessions").select("*").order("day", { ascending: false }).limit(300),
+      supabase.from("workout_sets").select("*").order("day", { ascending: false }).limit(4000),
     ]);
     // при ошибке сети оставляем то, что уже лежит в кэше
     let people = p.error ? null : p.data || [];
@@ -188,11 +204,18 @@ export function StoreProvider({ children }) {
     if (!fe.error) setEnvelopes(fe.data || []);
     if (!fo.error) setFinOps(fo.data || []);
     if (!fg.error) setFinGoals(fg.data || []);
+    if (!wo.error) setWorkouts(wo.data || []);
+    if (!wb.error) setWorkoutBlocks(wb.data || []);
+    if (!wx.error) setWorkoutExercises(wx.data || []);
+    if (!wss.error) setWorkoutSessions(wss.data || []);
+    if (!wst.error) setWorkoutSets(wst.data || []);
 
     // 42P01 = undefined_table: понятная подсказка вместо тихой пустоты
     setMissing(
       [["tasks", t], ["places", pl], ["wishlist", wl], ["meds", md], ["meds", mt], ["meds", me],
-         ["fin_envelopes", fe], ["fin_envelopes", fo], ["fin_goals", fg]]
+         ["fin_envelopes", fe], ["fin_envelopes", fo], ["fin_goals", fg],
+         ["workouts", wo], ["workouts", wb], ["workouts", wx],
+         ["workouts", wss], ["workouts", wst]]
         .filter(([, res]) => res.error?.code === "42P01")
         .map(([name]) => name)
     );
@@ -241,6 +264,11 @@ export function StoreProvider({ children }) {
         else if (table === "fin_envelopes") apply(setEnvelopes);
         else if (table === "fin_ops") apply(setFinOps);
         else if (table === "fin_goals") apply(setFinGoals);
+        else if (table === "workouts") apply(setWorkouts);
+        else if (table === "workout_blocks") apply(setWorkoutBlocks);
+        else if (table === "workout_exercises") apply(setWorkoutExercises);
+        else if (table === "workout_sessions") apply(setWorkoutSessions);
+        else if (table === "workout_sets") apply(setWorkoutSets);
         else if (table === "med_takes") {
           setMedTakes((prev) => {
             const key = (x) => `${x.med_id}|${x.user_id}|${x.day}|${String(x.slot).slice(0, 5)}`;
@@ -1397,6 +1425,324 @@ export function StoreProvider({ children }) {
     [addFinOp, finGoals, finOps, showToast]
   );
 
+  // ---------- тренировки ----------
+  const nextPos = (list) => list.reduce((m, x) => Math.max(m, x.position || 0), 0) + 1;
+
+  const createWorkout = useCallback(
+    async (fields) => {
+      if (!uid) return null;
+      const { data, error } = await supabase
+        .from("workouts")
+        .insert({ ...fields, owner_id: uid, position: nextPos(workouts) })
+        .select()
+        .single();
+      if (error) {
+        showToast(dbError(error, "Не удалось сохранить"), "⚠️");
+        return null;
+      }
+      setWorkouts((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
+      showToast("Тренировка добавлена", data.emoji || "🏋️");
+      return data;
+    },
+    [uid, workouts, showToast]
+  );
+
+  const updateWorkout = useCallback(
+    async (id, patch) => {
+      const before = workouts.find((x) => x.id === id);
+      setWorkouts((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      const { error } = await supabase.from("workouts").update(patch).eq("id", id);
+      if (error) {
+        if (before) setWorkouts((prev) => prev.map((x) => (x.id === id ? before : x)));
+        showToast(dbError(error, "Не удалось сохранить"), "⚠️");
+        return false;
+      }
+      return true;
+    },
+    [workouts, showToast]
+  );
+
+  /** Программу удаляем, а проведённые тренировки остаются в истории */
+  const deleteWorkout = useCallback(
+    async (id) => {
+      setWorkouts((prev) => prev.filter((x) => x.id !== id));
+      setWorkoutBlocks((prev) => prev.filter((x) => x.workout_id !== id));
+      setWorkoutExercises((prev) => prev.filter((x) => x.workout_id !== id));
+      setWorkoutSessions((prev) =>
+        prev.map((s) => (s.workout_id === id ? { ...s, workout_id: null } : s))
+      );
+      const { error } = await supabase.from("workouts").delete().eq("id", id);
+      showToast(error ? dbError(error, "Не удалось удалить") : "Удалено", error ? "⚠️" : "🗑");
+    },
+    [showToast]
+  );
+
+  const createBlock = useCallback(
+    async (workoutId, fields) => {
+      if (!uid) return null;
+      const mine = workoutBlocks.filter((b) => b.workout_id === workoutId);
+      const { data, error } = await supabase
+        .from("workout_blocks")
+        .insert({ ...fields, workout_id: workoutId, owner_id: uid, position: nextPos(mine) })
+        .select()
+        .single();
+      if (error) {
+        showToast(dbError(error, "Не удалось сохранить"), "⚠️");
+        return null;
+      }
+      setWorkoutBlocks((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
+      return data;
+    },
+    [uid, workoutBlocks, showToast]
+  );
+
+  const updateBlock = useCallback(
+    async (id, patch) => {
+      const before = workoutBlocks.find((x) => x.id === id);
+      setWorkoutBlocks((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      const { error } = await supabase.from("workout_blocks").update(patch).eq("id", id);
+      if (error) {
+        if (before) setWorkoutBlocks((prev) => prev.map((x) => (x.id === id ? before : x)));
+        showToast(dbError(error, "Не удалось сохранить"), "⚠️");
+        return false;
+      }
+      return true;
+    },
+    [workoutBlocks, showToast]
+  );
+
+  /** Раздел убираем, упражнения из него не теряем — они просто остаются без раздела */
+  const deleteBlock = useCallback(
+    async (id) => {
+      setWorkoutBlocks((prev) => prev.filter((x) => x.id !== id));
+      setWorkoutExercises((prev) =>
+        prev.map((e) => (e.block_id === id ? { ...e, block_id: null } : e))
+      );
+      const { error } = await supabase.from("workout_blocks").delete().eq("id", id);
+      if (error) showToast(dbError(error, "Не удалось удалить"), "⚠️");
+    },
+    [showToast]
+  );
+
+  const reorderBlocks = useCallback(async (orderedIds) => {
+    setWorkoutBlocks((prev) => {
+      const pos = new Map(orderedIds.map((id, i) => [id, i]));
+      return prev.map((b) => (pos.has(b.id) ? { ...b, position: pos.get(b.id) } : b));
+    });
+    await Promise.all(
+      orderedIds.map((id, i) => supabase.from("workout_blocks").update({ position: i }).eq("id", id))
+    );
+  }, []);
+
+  const createExercise = useCallback(
+    async (workoutId, fields) => {
+      if (!uid) return null;
+      const mine = workoutExercises.filter((e) => e.workout_id === workoutId);
+      const { data, error } = await supabase
+        .from("workout_exercises")
+        .insert({ ...fields, workout_id: workoutId, owner_id: uid, position: nextPos(mine) })
+        .select()
+        .single();
+      if (error) {
+        showToast(dbError(error, "Не удалось сохранить"), "⚠️");
+        return null;
+      }
+      setWorkoutExercises((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
+      return data;
+    },
+    [uid, workoutExercises, showToast]
+  );
+
+  const updateExercise = useCallback(
+    async (id, patch) => {
+      const before = workoutExercises.find((x) => x.id === id);
+      setWorkoutExercises((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      const { error } = await supabase.from("workout_exercises").update(patch).eq("id", id);
+      if (error) {
+        if (before) setWorkoutExercises((prev) => prev.map((x) => (x.id === id ? before : x)));
+        showToast(dbError(error, "Не удалось сохранить"), "⚠️");
+        return false;
+      }
+      return true;
+    },
+    [workoutExercises, showToast]
+  );
+
+  /** Упражнение убрано из плана, но записанные подходы остаются в истории */
+  const deleteExercise = useCallback(
+    async (id) => {
+      setWorkoutExercises((prev) => prev.filter((x) => x.id !== id));
+      setWorkoutSets((prev) =>
+        prev.map((s) => (s.exercise_id === id ? { ...s, exercise_id: null } : s))
+      );
+      const { error } = await supabase.from("workout_exercises").delete().eq("id", id);
+      if (error) showToast(dbError(error, "Не удалось удалить"), "⚠️");
+    },
+    [showToast]
+  );
+
+  const reorderExercises = useCallback(async (orderedIds) => {
+    setWorkoutExercises((prev) => {
+      const pos = new Map(orderedIds.map((id, i) => [id, i]));
+      return prev.map((e) => (pos.has(e.id) ? { ...e, position: pos.get(e.id) } : e));
+    });
+    await Promise.all(
+      orderedIds.map((id, i) =>
+        supabase.from("workout_exercises").update({ position: i }).eq("id", id)
+      )
+    );
+  }, []);
+
+  /**
+   * Открывает тренировку этого дня. Повторный запуск той же программы в тот
+   * же день продолжает начатую, а не плодит вторую: в зале легко нажать дважды.
+   */
+  const startSession = useCallback(
+    async (workout, day = todayISO()) => {
+      if (!uid) return null;
+      const local = workoutSessions.find(
+        (s) => s.owner_id === uid && s.workout_id === workout.id && s.day === day
+      );
+      if (local) return local;
+      const row = {
+        owner_id: uid,
+        workout_id: workout.id,
+        title: workout.title,
+        emoji: workout.emoji || "🏋️",
+        color: workout.color || "lime",
+        day,
+      };
+      const { data, error } = await supabase.from("workout_sessions").insert(row).select().single();
+      if (error) {
+        // 23505 = уже есть такая строка: тренировку начали с другого устройства
+        if (error.code === "23505") {
+          const { data: found } = await supabase
+            .from("workout_sessions")
+            .select("*")
+            .match({ owner_id: uid, workout_id: workout.id, day })
+            .maybeSingle();
+          if (found) {
+            setWorkoutSessions((prev) =>
+              prev.some((x) => x.id === found.id) ? prev : [found, ...prev]
+            );
+            return found;
+          }
+        }
+        showToast(dbError(error, "Не удалось начать тренировку"), "⚠️");
+        return null;
+      }
+      setWorkoutSessions((prev) => (prev.some((x) => x.id === data.id) ? prev : [data, ...prev]));
+      return data;
+    },
+    [uid, workoutSessions, showToast]
+  );
+
+  const updateSession = useCallback(
+    async (id, patch) => {
+      const before = workoutSessions.find((x) => x.id === id);
+      setWorkoutSessions((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      const { error } = await supabase.from("workout_sessions").update(patch).eq("id", id);
+      if (error) {
+        if (before) setWorkoutSessions((prev) => prev.map((x) => (x.id === id ? before : x)));
+        showToast(dbError(error, "Не удалось сохранить"), "⚠️");
+        return false;
+      }
+      return true;
+    },
+    [workoutSessions, showToast]
+  );
+
+  const finishSession = useCallback(
+    async (session) => {
+      const patch = session.finished_at
+        ? { finished_at: null }
+        : { finished_at: new Date().toISOString() };
+      const ok = await updateSession(session.id, patch);
+      if (ok && patch.finished_at) showToast("Тренировка закрыта", "💪");
+      return ok;
+    },
+    [updateSession, showToast]
+  );
+
+  const deleteSession = useCallback(
+    async (id) => {
+      setWorkoutSessions((prev) => prev.filter((x) => x.id !== id));
+      setWorkoutSets((prev) => prev.filter((x) => x.session_id !== id));
+      const { error } = await supabase.from("workout_sessions").delete().eq("id", id);
+      showToast(error ? dbError(error, "Не удалось удалить") : "Тренировка удалена", error ? "⚠️" : "🗑");
+    },
+    [showToast]
+  );
+
+  /**
+   * Записывает подход. Повторная запись того же номера правит строку, а не
+   * добавляет новую: в зале подход переписывают, если ошиблись с весом.
+   */
+  const logSet = useCallback(
+    async (session, ex, setNo, values) => {
+      if (!uid || !session) return false;
+      const existing = workoutSets.find(
+        (s) => s.session_id === session.id && s.exercise_id === ex.id && s.set_no === setNo
+      );
+      const fields = {
+        weight: values.weight ?? null,
+        reps: values.reps ?? null,
+        seconds: values.seconds ?? null,
+        distance: values.distance ?? null,
+      };
+
+      if (existing) {
+        setWorkoutSets((prev) =>
+          prev.map((s) => (s.id === existing.id ? { ...s, ...fields } : s))
+        );
+        const { error } = await supabase.from("workout_sets").update(fields).eq("id", existing.id);
+        if (error) {
+          setWorkoutSets((prev) => prev.map((s) => (s.id === existing.id ? existing : s)));
+          showToast(dbError(error, "Не удалось записать подход"), "⚠️");
+          return false;
+        }
+        return true;
+      }
+
+      const row = {
+        ...fields,
+        session_id: session.id,
+        exercise_id: ex.id,
+        owner_id: uid,
+        title: ex.title,
+        kind: ex.kind || "weight",
+        set_no: setNo,
+        day: session.day,
+      };
+      const temp = { ...row, id: `tmp-${session.id}-${ex.id}-${setNo}` };
+      setWorkoutSets((prev) => [...prev, temp]);
+      const { data, error } = await supabase.from("workout_sets").insert(row).select().single();
+      if (error) {
+        setWorkoutSets((prev) => prev.filter((s) => s.id !== temp.id));
+        showToast(dbError(error, "Не удалось записать подход"), "⚠️");
+        return false;
+      }
+      setWorkoutSets((prev) => prev.map((s) => (s.id === temp.id ? data : s)));
+      return true;
+    },
+    [uid, workoutSets, showToast]
+  );
+
+  const deleteSet = useCallback(
+    async (id) => {
+      const before = workoutSets.find((s) => s.id === id);
+      setWorkoutSets((prev) => prev.filter((s) => s.id !== id));
+      const { error } = await supabase.from("workout_sets").delete().eq("id", id);
+      if (error && before) {
+        setWorkoutSets((prev) => [...prev, before]);
+        showToast(dbError(error, "Не удалось убрать подход"), "⚠️");
+        return false;
+      }
+      return true;
+    },
+    [workoutSets, showToast]
+  );
+
   // ---------- набор вкладок ----------
   const setTabGap = useCallback((v) => {
     const clamped = Math.max(TAB_GAP_MIN, Math.min(TAB_GAP_MAX, Math.round(v)));
@@ -1412,6 +1758,8 @@ export function StoreProvider({ children }) {
     setHabits([]); setCheckins([]); setEvents([]); setAchievements([]); setProfiles([]);
     setFreezes([]); setWishes([]); setPurchases([]); setGoals([]); setTasks([]); setPlaces([]); setWishlist([]);
     setMeds([]); setMedTakes([]); setMedEvents([]); setEnvelopes([]); setFinOps([]); setFinGoals([]);
+    setWorkouts([]); setWorkoutBlocks([]); setWorkoutExercises([]);
+    setWorkoutSessions([]); setWorkoutSets([]);
   }, []);
 
   const value = {
@@ -1420,6 +1768,7 @@ export function StoreProvider({ children }) {
     freezes, wishes, purchases, goals, tasks, places, wishlist, points, photos, freezesLeftFor,
     meds, medTakes, medEvents, takenKeys,
     envelopes, finOps, finGoals, tabs, tabGap,
+    workouts, workoutBlocks, workoutExercises, workoutSessions, workoutSets,
     missing,
     loading, online, pendingCount: queue.length, toast,
     isDone, doneSetFor, freezeSetFor, checkinFor,
@@ -1437,6 +1786,11 @@ export function StoreProvider({ children }) {
     createEnvelope, updateEnvelope, deleteEnvelope,
     addFinOp, updateFinOp, deleteFinOp, setTabs, setTabGap,
     createGoalSaving, updateGoalSaving, deleteGoalSaving, addIncomeWithSavings,
+    createWorkout, updateWorkout, deleteWorkout,
+    createBlock, updateBlock, deleteBlock, reorderBlocks,
+    createExercise, updateExercise, deleteExercise, reorderExercises,
+    startSession, updateSession, finishSession, deleteSession,
+    logSet, deleteSet,
     updateProfile, updatePrefs, signOut, reload: loadAll, showToast,
   };
 

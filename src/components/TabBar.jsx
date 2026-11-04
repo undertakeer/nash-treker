@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import {
-  IconHabits, IconMap, IconMeds, IconMoney, IconProfile, IconTasks, IconToday, IconUs,
+  IconGym, IconHabits, IconMap, IconMeds, IconMoney, IconProfile, IconTasks, IconToday, IconUs,
 } from "./Icons";
 import { ALL_TABS } from "../lib/tabs";
 import { useStore } from "../lib/store";
@@ -10,6 +10,7 @@ const ICONS = {
   home: IconHabits,
   today: IconToday,
   tasks: IconTasks,
+  gym: IconGym,
   meds: IconMeds,
   money: IconMoney,
   map: IconMap,

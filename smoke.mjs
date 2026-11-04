@@ -100,6 +100,47 @@ if (mounted && process.argv[3] === "auth") {
   await click("Сегодня");
   await click("Задачи");
   await click("Купить корм");   await click("Отмена");
+  // тренировки: журнал подхода, состав программы и прогресс
+  await click("Тренировки");
+  {
+    const t = (g.document.getElementById("root").textContent || "");
+    steps.push(
+      t.includes("Ноги") && t.includes("подходов")
+        ? "ок: тренировка на сегодня видна"
+        : "УПАЛО: экран тренировок пустой"
+    );
+  }
+  await click("Приседания");
+  {
+    const t = (g.document.getElementById("root").textContent || "");
+    steps.push(
+      t.includes("по плану") && t.includes("Ещё подход")
+        ? "ок: подходы можно записывать"
+        : "УПАЛО: шторка подхода не собралась"
+    );
+  }
+  await click("Закрыть");
+  await click("Программа");
+  await click("Руки и плечи");
+  await click("Новый раздел");  await click("Отмена");
+  await click("Добавить упражнение"); await click("Отмена");
+  await click("×", { exact: true });
+  await click("Прогресс");
+  {
+    const t = (g.document.getElementById("root").textContent || "");
+    steps.push(
+      t.includes("Приседания") ? "ок: прогресс по упражнениям считается" : "УПАЛО: прогресс пустой"
+    );
+  }
+  await click("Приседания");
+  {
+    const t = (g.document.getElementById("root").textContent || "");
+    steps.push(
+      t.includes("лучший результат") ? "ок: история упражнения открылась" : "УПАЛО: история упражнения пустая"
+    );
+  }
+  await click("Закрыть");
+
   await click("Лечение");
   await click("Роаккутан");   await click("Отмена");
   await click("Курс");

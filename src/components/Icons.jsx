@@ -37,6 +37,15 @@ export function IconTasks(p) {
   );
 }
 
+export function IconGym(p) {
+  return (
+    <svg {...base} {...p}>
+      {/* гантель: по блину с каждой стороны и гриф между ними */}
+      <path d="M4.3 9.2v5.6M7.1 7.3v9.4M16.9 7.3v9.4M19.7 9.2v5.6M7.1 12h9.8" />
+    </svg>
+  );
+}
+
 export function IconMeds(p) {
   return (
     <svg {...base} {...p}>

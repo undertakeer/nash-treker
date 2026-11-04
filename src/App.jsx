@@ -6,6 +6,7 @@ import Auth from "./screens/Auth";
 import Home from "./screens/Home";
 import Today from "./screens/Today";
 import Tasks from "./screens/Tasks";
+import Gym from "./screens/Gym";
 import MapScreen from "./screens/MapScreen";
 import Treatment from "./screens/Treatment";
 import Money, { MoneyOps } from "./screens/Money";
@@ -108,6 +109,7 @@ function Shell() {
               onBurst={fireBurst}
             />
           )}
+          {tab === "gym" && <Gym onBurst={fireBurst} />}
           {tab === "meds" && (
             <Treatment
               onOpenMed={(m) => setMedEditor({ open: true, med: m })}

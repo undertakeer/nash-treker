@@ -3,6 +3,7 @@ export const ALL_TABS = [
   { id: "home", label: "Привычки", locked: true },
   { id: "today", label: "Сегодня" },
   { id: "tasks", label: "Задачи" },
+  { id: "gym", label: "Тренировки" },
   { id: "meds", label: "Лечение" },
   { id: "money", label: "Деньги" },
   { id: "map", label: "Карта" },

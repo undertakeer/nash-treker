@@ -1,0 +1,130 @@
+-- =========================================================
+--  Тренировки: программы по дням, свои разделы внутри (силовые,
+--  прыжковые, концовка), упражнения с рабочим весом и журнал подходов.
+--  SQL Editor → New query → вставить → Run. Ничего не удаляет.
+-- =========================================================
+
+-- программа одного дня: «Ноги», «Руки и плечи»
+create table if not exists public.workouts (
+  id         uuid primary key default gen_random_uuid(),
+  owner_id   uuid not null references public.profiles(id) on delete cascade,
+  title      text not null,
+  emoji      text not null default '🏋️',
+  color      text not null default 'lime',
+  note       text,
+  weekdays   int[] not null default '{}',   -- пусто = без привязки к дням, запускается руками
+  status     text not null default 'active' check (status in ('active', 'paused', 'archived')),
+  position   int  not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists workouts_owner_idx on public.workouts (owner_id, status, position);
+
+-- раздел внутри тренировки: силовые, прыжковые, концовка — названия свои
+create table if not exists public.workout_blocks (
+  id         uuid primary key default gen_random_uuid(),
+  workout_id uuid not null references public.workouts(id) on delete cascade,
+  owner_id   uuid not null references public.profiles(id) on delete cascade,
+  title      text not null,
+  emoji      text not null default '💪',
+  position   int  not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists workout_blocks_idx on public.workout_blocks (workout_id, position);
+
+-- упражнение: что делать, сколько подходов и повторов, с каким весом
+create table if not exists public.workout_exercises (
+  id            uuid primary key default gen_random_uuid(),
+  workout_id    uuid not null references public.workouts(id) on delete cascade,
+  block_id      uuid references public.workout_blocks(id) on delete set null,
+  owner_id      uuid not null references public.profiles(id) on delete cascade,
+  title         text not null,
+  kind          text not null default 'weight'
+                check (kind in ('weight', 'reps', 'time', 'cardio')),
+  target_sets     int not null default 3 check (target_sets between 1 and 30),
+  target_reps     int check (target_reps is null or target_reps between 1 and 999),
+  target_weight   numeric(7, 2) check (target_weight is null or target_weight >= 0),
+  target_seconds  int check (target_seconds is null or target_seconds between 1 and 36000),
+  target_distance numeric(7, 2) check (target_distance is null or target_distance >= 0),
+  rest_sec      int check (rest_sec is null or rest_sec between 0 and 3600),
+  note          text,
+  position      int  not null default 0,
+  created_at    timestamptz not null default now()
+);
+
+create index if not exists workout_exercises_idx on public.workout_exercises (workout_id, position);
+
+-- проведённая тренировка. Название дублируем: программу могут переименовать,
+-- а в истории должно остаться то, что было в тот день.
+create table if not exists public.workout_sessions (
+  id          uuid primary key default gen_random_uuid(),
+  owner_id    uuid not null references public.profiles(id) on delete cascade,
+  workout_id  uuid references public.workouts(id) on delete set null,
+  title       text not null default 'Тренировка',
+  emoji       text not null default '🏋️',
+  color       text not null default 'lime',
+  day         date not null default current_date,
+  started_at  timestamptz not null default now(),
+  finished_at timestamptz,
+  note        text,
+  created_at  timestamptz not null default now(),
+  -- одна программа — одна тренировка в день: повторный запуск продолжает ту же
+  unique (owner_id, workout_id, day)
+);
+
+create index if not exists workout_sessions_day_idx on public.workout_sessions (owner_id, day desc);
+
+-- выполненный подход. Упражнение могут удалить, а результат остаётся в истории,
+-- поэтому ссылка гасится в null, а название и вид лежат рядом.
+create table if not exists public.workout_sets (
+  id          uuid primary key default gen_random_uuid(),
+  session_id  uuid not null references public.workout_sessions(id) on delete cascade,
+  exercise_id uuid references public.workout_exercises(id) on delete set null,
+  owner_id    uuid not null references public.profiles(id) on delete cascade,
+  title       text not null default '',
+  kind        text not null default 'weight',
+  set_no      int  not null default 1 check (set_no between 1 and 99),
+  weight      numeric(7, 2) check (weight is null or weight >= 0),
+  reps        int check (reps is null or reps between 0 and 999),
+  seconds     int check (seconds is null or seconds between 0 and 36000),
+  distance    numeric(7, 2) check (distance is null or distance >= 0),
+  day         date not null default current_date,
+  created_at  timestamptz not null default now(),
+  -- номер подхода в упражнении уникален: повторная отметка правит ту же строку
+  unique (session_id, exercise_id, set_no)
+);
+
+create index if not exists workout_sets_progress_idx
+  on public.workout_sets (owner_id, exercise_id, day desc);
+
+alter table public.workouts          enable row level security;
+alter table public.workout_blocks    enable row level security;
+alter table public.workout_exercises enable row level security;
+alter table public.workout_sessions  enable row level security;
+alter table public.workout_sets      enable row level security;
+
+-- как у лечения: видят оба, пишет и отмечает только владелец
+do $$
+declare t text;
+begin
+  foreach t in array array['workouts', 'workout_blocks', 'workout_exercises',
+                           'workout_sessions', 'workout_sets']
+  loop
+    execute format('drop policy if exists "%s read" on public.%I', t, t);
+    execute format('drop policy if exists "%s write" on public.%I', t, t);
+    execute format('create policy "%s read" on public.%I for select to authenticated using (true)', t, t);
+    execute format(
+      'create policy "%s write" on public.%I for all to authenticated
+         using (owner_id = auth.uid()) with check (owner_id = auth.uid())', t, t);
+  end loop;
+end $$;
+
+do $$
+begin
+  begin alter publication supabase_realtime add table public.workouts;          exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.workout_blocks;    exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.workout_exercises; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.workout_sessions;  exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.workout_sets;      exception when duplicate_object then null; end;
+end $$;

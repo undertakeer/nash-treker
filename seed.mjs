@@ -14,7 +14,7 @@ export function authSeed() {
   }));
   const put = (k, v) => set("nt:" + k, JSON.stringify(v));
   put("profiles", [
-    { id: uid, display_name: "Иззат", accent: "mint", emoji: "🙂", mood: "fire", mood_at: new Date().toISOString(), timezone: "Asia/Tashkent", fin_currency: "$", fin_fee_percent: 1, tabs: ["home","today","tasks","meds","money","map","together","profile"], created_at: "2026-01-01T00:00:00Z" },
+    { id: uid, display_name: "Иззат", accent: "mint", emoji: "🙂", mood: "fire", mood_at: new Date().toISOString(), timezone: "Asia/Tashkent", fin_currency: "$", fin_fee_percent: 1, tabs: ["home","today","tasks","gym","meds","money","map","together","profile"], created_at: "2026-01-01T00:00:00Z" },
     { id: pid, display_name: "Лера", accent: "pink", emoji: "🥰", mood: "love", mood_text: "жду вечера", mood_at: new Date().toISOString(), timezone: "Asia/Tashkent", created_at: "2026-01-01T00:00:00Z" },
   ]);
   const today = new Date().toISOString().slice(0, 10);
@@ -76,6 +76,44 @@ export function authSeed() {
   put("finGoals", [
     { id: "g1", owner_id: uid, title: "Копилка", emoji: "🏔", color: "violet", target: 4000, per_mode: "percent", per_income: 30, opening: 1040, position: 1, archived: false, created_at: new Date().toISOString() },
     { id: "g2", owner_id: uid, title: "Подушка", emoji: "🪙", color: "sky", target: null, per_mode: "fixed", per_income: 550, position: 2, archived: false, created_at: new Date().toISOString() },
+  ]);
+  // тренировки: программа на сегодня, свои разделы и журнал с прибавкой
+  const wd = new Date().getDay() || 7;
+  put("workouts", [
+    { id: "w1", owner_id: uid, title: "Ноги", emoji: "🦵", color: "lime", note: "Приседы в начале, пока свежий", weekdays: [wd, ((wd + 2) % 7) + 1], status: "active", position: 1, created_at: "2026-09-01T00:00:00Z" },
+    { id: "w2", owner_id: uid, title: "Руки и плечи", emoji: "💪", color: "violet", weekdays: [], status: "active", position: 2, created_at: "2026-09-01T00:00:00Z" },
+  ]);
+  put("workoutBlocks", [
+    { id: "b1", workout_id: "w1", owner_id: uid, title: "Силовые", emoji: "💪", position: 0 },
+    { id: "b2", workout_id: "w1", owner_id: uid, title: "Прыжковые", emoji: "🤸", position: 1 },
+    { id: "b3", workout_id: "w1", owner_id: uid, title: "Концовка", emoji: "🔥", position: 2 },
+  ]);
+  put("workoutExercises", [
+    { id: "x1", workout_id: "w1", block_id: "b1", owner_id: uid, title: "Приседания со штангой", kind: "weight", target_sets: 4, target_reps: 8, target_weight: 80, rest_sec: 120, note: "Колени не внутрь", position: 0 },
+    { id: "x2", workout_id: "w1", block_id: "b1", owner_id: uid, title: "Жим ногами", kind: "weight", target_sets: 3, target_reps: 12, target_weight: 120, rest_sec: 90, position: 1 },
+    { id: "x3", workout_id: "w1", block_id: "b2", owner_id: uid, title: "Прыжки на тумбу", kind: "reps", target_sets: 4, target_reps: 10, rest_sec: 60, position: 2 },
+    { id: "x4", workout_id: "w1", block_id: "b3", owner_id: uid, title: "Планка", kind: "time", target_sets: 3, target_seconds: 45, rest_sec: 60, position: 3 },
+    { id: "x5", workout_id: "w1", block_id: null, owner_id: uid, title: "Дорожка", kind: "cardio", target_sets: 1, target_seconds: 1200, target_distance: 3, position: 4 },
+  ]);
+  put("workoutSessions", [
+    { id: "s1", owner_id: uid, workout_id: "w1", title: "Ноги", emoji: "🦵", color: "lime", day: today, started_at: new Date(Date.now() - 1800000).toISOString(), finished_at: null, created_at: new Date().toISOString() },
+    { id: "s2", owner_id: uid, workout_id: "w1", title: "Ноги", emoji: "🦵", color: "lime", day: plusDays(-7), started_at: new Date(Date.now() - 7 * 86400000).toISOString(), finished_at: new Date(Date.now() - 7 * 86400000 + 3600000).toISOString(), note: "легко пошло", created_at: new Date().toISOString() },
+    { id: "s3", owner_id: uid, workout_id: "w1", title: "Ноги", emoji: "🦵", color: "lime", day: plusDays(-30), started_at: new Date(Date.now() - 30 * 86400000).toISOString(), finished_at: new Date(Date.now() - 30 * 86400000 + 3600000).toISOString(), created_at: new Date().toISOString() },
+  ]);
+  const wset = (id, session, ex, no, extra) => ({
+    id, session_id: session, exercise_id: ex, owner_id: uid, title: "", kind: "weight",
+    set_no: no, weight: null, reps: null, seconds: null, distance: null,
+    day: { s1: today, s2: plusDays(-7), s3: plusDays(-30) }[session],
+    created_at: new Date().toISOString(), ...extra,
+  });
+  put("workoutSets", [
+    wset("ws1", "s1", "x1", 1, { weight: 80, reps: 8 }),
+    wset("ws2", "s1", "x1", 2, { weight: 80, reps: 8 }),
+    wset("ws3", "s2", "x1", 1, { weight: 75, reps: 8 }),
+    wset("ws4", "s2", "x1", 2, { weight: 75, reps: 7 }),
+    wset("ws5", "s3", "x1", 1, { weight: 70, reps: 8 }),
+    wset("ws6", "s2", "x3", 1, { kind: "reps", reps: 10 }),
+    wset("ws7", "s2", "x4", 1, { kind: "time", seconds: 45 }),
   ]);
   put("tasks", [
     { id: "t1", title: "Купить корм коту", emoji: "🛒", color: "sky", done: false, due_date: today, due_time: "18:00", assignee_id: null, priority: 1, position: 0, created_at: new Date().toISOString() },

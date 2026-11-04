@@ -72,14 +72,17 @@ await page.goto(base + "/", { waitUntil: "networkidle2", timeout: 30000 });
 await new Promise((r) => setTimeout(r, 1200));
 
 /** Жмём кнопку по её тексту */
-async function tap(label) {
-  const ok = await page.evaluate((text) => {
+async function tap(label, { exact = false } = {}) {
+  const ok = await page.evaluate(({ text, exact: strict }) => {
     const nodes = [...document.querySelectorAll('button, [role="button"], a')];
-    const hit = nodes.find((n) => (n.textContent || "").replace(/\s+/g, " ").trim().includes(text));
+    const hit = nodes.find((n) => {
+      const t = (n.textContent || "").replace(/\s+/g, " ").trim();
+      return strict ? t === text : t.includes(text);
+    });
     if (!hit) return false;
     hit.click();
     return true;
-  }, label);
+  }, { text: label, exact });
   if (!ok) problems.push(`КНОПКА НЕ НАЙДЕНА: ${label}`);
   await new Promise((r) => setTimeout(r, 700));
   return ok;
@@ -133,7 +136,9 @@ async function checkTabBar(where) {
 
 await checkTabBar("привычки");
 await shot("01-привычки");
-for (const [label, name] of [["Сегодня", "02-сегодня"], ["Задачи", "03-задачи"], ["Лечение", "04-лечение"], ["Деньги", "05-деньги"]]) {
+for (const [label, name] of [["Сегодня", "02-сегодня"], ["Задачи", "03-задачи"],
+                             ["Тренировки", "12-тренировки"], ["Лечение", "04-лечение"],
+                             ["Деньги", "05-деньги"]]) {
   await tap(label);
   await checkTabBar(name);
   await shot(name);
@@ -244,6 +249,30 @@ await tap("Потратить");
 await checkSheetWidth("трата из копилки");
 await shot("11-трата-из-копилки");
 await tap("Отмена");
+
+// тренировки: запись подхода, состав программы и прогресс
+await tap("Тренировки");
+await tap("Приседания");
+await checkSheetWidth("запись подхода");
+await shot("13-подход");
+await tap("Закрыть");
+await tap("Программа");
+await tap("Ноги");
+await checkSheetWidth("состав тренировки");
+await shot("14-состав");
+await tap("Добавить упражнение");
+await checkSheetWidth("новое упражнение");
+await tap("Отмена");
+await tap("Новый раздел");
+await checkSheetWidth("новый раздел");
+await tap("Отмена");
+await tap("×", { exact: true });
+await tap("Прогресс");
+await shot("15-прогресс");
+await tap("Приседания");
+await checkSheetWidth("история упражнения");
+await shot("16-история-упражнения");
+await tap("Закрыть");
 
 await page.setViewport({ width: 428, height: 926, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 await new Promise((r) => setTimeout(r, 400));

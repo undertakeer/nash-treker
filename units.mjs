@@ -495,4 +495,219 @@ check("траты из прошлого периода не липнут к те
   assert.equal(plan.rows[0].left, 250);
 });
 
+/* ----------------------------- тренировки ----------------------------- */
+
+const W = M.wo;
+const wex = (extra = {}) => ({
+  id: "x1", title: "Присед", kind: "weight", target_sets: 4, target_reps: 8,
+  target_weight: 80, rest_sec: 120, position: 0, ...extra,
+});
+const wset = (session, day, no, extra = {}) => ({
+  id: `${session}-${no}`, session_id: session, exercise_id: "x1", day,
+  set_no: no, kind: "weight", ...extra,
+});
+
+check("день тренировки: по расписанию, но не на паузе", () => {
+  const jsDay = new Date(`${T}T00:00:00`).getDay();
+  const wd = jsDay === 0 ? 7 : jsDay;
+  const w = { status: "active", weekdays: [wd] };
+  assert.equal(W.isWorkoutDay(w, T), true);
+  assert.equal(W.isWorkoutDay({ ...w, status: "paused" }, T), false);
+  assert.equal(W.isWorkoutDay({ ...w, weekdays: [] }, T), false, "без дней — только вручную");
+  assert.equal(W.isWorkoutDay(w, day(1)), false);
+});
+
+check("расписание читается словами", () => {
+  assert.equal(W.scheduleLabel({ weekdays: [1, 4] }), "Пн, Чт");
+  assert.equal(W.scheduleLabel({ weekdays: [4, 1] }), "Пн, Чт", "порядок не важен");
+  assert.equal(W.scheduleLabel({ weekdays: [] }), "без расписания");
+  assert.equal(W.scheduleLabel({ weekdays: [1, 2, 3, 4, 5, 6, 7] }), "каждый день");
+});
+
+check("план упражнения для всех видов", () => {
+  assert.equal(W.targetLabel(wex()), "4 × 8 · 80 кг");
+  assert.equal(W.targetLabel(wex({ target_weight: null })), "4 × 8", "без веса — без хвоста");
+  assert.equal(W.targetLabel(wex({ kind: "reps", target_sets: 4, target_reps: 10 })), "4 × 10");
+  assert.equal(W.targetLabel(wex({ kind: "time", target_sets: 3, target_seconds: 45 })), "3 × 45 сек");
+  assert.equal(
+    W.targetLabel(wex({ kind: "cardio", target_seconds: 1200, target_distance: 3 })),
+    "20 мин · 3 км"
+  );
+});
+
+check("время читается по-человечески", () => {
+  assert.equal(W.secLabel(45), "45 сек");
+  assert.equal(W.secLabel(60), "1 мин");
+  assert.equal(W.secLabel(90), "1:30");
+  assert.equal(W.secLabel(1200), "20 мин");
+});
+
+check("вес принимает запятую и печатается без лишних нулей", () => {
+  assert.equal(W.parseNum("62,5"), 62.5);
+  assert.equal(W.parseNum("62.5"), 62.5);
+  assert.equal(W.parseNum(" 60 "), 60);
+  assert.equal(W.parseNum(""), null);
+  assert.equal(W.parseNum("abc"), null);
+  assert.equal(W.kg(62.5), "62,5");
+  assert.equal(W.kg(60), "60");
+  assert.equal(W.plainNum(0), "", "ноль в поле — пусто");
+});
+
+check("подход печатается по виду упражнения", () => {
+  assert.equal(W.setLabel({ weight: 60, reps: 8 }, "weight"), "60 × 8");
+  assert.equal(W.setLabel({ weight: 0, reps: 12 }, "weight"), "12 раз", "свой вес");
+  assert.equal(W.setLabel({ reps: 10 }, "reps"), "10");
+  assert.equal(W.setLabel({ seconds: 45 }, "time"), "45 сек");
+  assert.equal(W.setLabel({ seconds: 1200, distance: 3 }, "cardio"), "20 мин · 3 км");
+});
+
+check("разовый максимум по Эпли", () => {
+  assert.equal(W.oneRepMax(60, 1), 60);
+  assert.equal(W.oneRepMax(60, 8), 76);
+  assert.equal(W.oneRepMax(0, 8), 0);
+  assert.equal(W.oneRepMax(60, 0), 0, "подход без повторов не считается");
+});
+
+check("лучший подход и тоннаж", () => {
+  const list = [
+    { weight: 60, reps: 8, kind: "weight" },
+    { weight: 65, reps: 5, kind: "weight" },
+    { weight: 65, reps: 6, kind: "weight" },
+  ];
+  const best = W.bestSet(list, "weight");
+  assert.equal(best.weight, 65);
+  assert.equal(best.reps, 6, "при равном весе берём больше повторов");
+  assert.equal(W.volume(list), 60 * 8 + 65 * 5 + 65 * 6);
+});
+
+check("прибавка за месяц считается от первой тренировки в окне", () => {
+  const sets = [
+    wset("s3", day(-30), 1, { weight: 70, reps: 8 }),
+    wset("s2", day(-7), 1, { weight: 75, reps: 8 }),
+    wset("s1", day(0), 1, { weight: 80, reps: 8 }),
+  ];
+  const month = W.exerciseProgress(sets, { days: 30, today: T, kind: "weight" });
+  assert.equal(month.delta, 5, "в окно попали только две последние");
+  assert.equal(month.sessions, 2);
+  assert.equal(month.best, 80);
+  const quarter = W.exerciseProgress(sets, { days: 60, today: T, kind: "weight" });
+  assert.equal(quarter.delta, 10, "за два месяца видно всю прибавку");
+});
+
+check("одна тренировка в окне сравнивается с прошлой, а не сама с собой", () => {
+  const sets = [
+    wset("s2", day(-7), 1, { weight: 75, reps: 8 }),
+    wset("s1", day(0), 1, { weight: 80, reps: 8 }),
+  ];
+  const p = W.exerciseProgress(sets, { days: 3, today: T, kind: "weight" });
+  assert.equal(p.delta, 5);
+  assert.equal(W.deltaLabel(p, "weight"), "+5 кг");
+  assert.equal(W.deltaLabel({ delta: 0 }, "weight"), "держится");
+  assert.equal(W.deltaLabel({ delta: -2.5 }, "weight"), "−2,5 кг");
+});
+
+check("прогресс по видам без веса", () => {
+  const sets = [
+    { day: day(-7), set_no: 1, kind: "time", seconds: 40 },
+    { day: day(0), set_no: 1, kind: "time", seconds: 55 },
+  ];
+  const p = W.exerciseProgress(sets, { days: 30, today: T, kind: "time" });
+  assert.equal(p.delta, 15);
+  assert.equal(W.unitOf("time"), "сек");
+  assert.equal(W.unitOf("cardio"), "км");
+});
+
+check("разделы: свои сверху по порядку, без раздела — в конце", () => {
+  const blocks = [
+    { id: "b2", title: "Прыжковые", position: 1 },
+    { id: "b1", title: "Силовые", position: 0 },
+  ];
+  const ex = [
+    { id: "e3", block_id: null, position: 5 },
+    { id: "e2", block_id: "b1", position: 1 },
+    { id: "e1", block_id: "b1", position: 0 },
+    { id: "e4", block_id: "удалён", position: 9 },
+  ];
+  const g = W.groupByBlock(blocks, ex);
+  assert.deepEqual(g.map((x) => x.block?.title || "—"), ["Силовые", "Прыжковые", "—"]);
+  assert.deepEqual(g[0].items.map((x) => x.id), ["e1", "e2"]);
+  assert.deepEqual(g[1].items, []);
+  assert.deepEqual(g[2].items.map((x) => x.id), ["e3", "e4"], "осиротевший раздел не прячет упражнение");
+});
+
+check("счёт подходов за тренировку", () => {
+  const ex = [wex({ id: "x1", target_sets: 4 }), wex({ id: "x2", target_sets: 3 })];
+  const sets = [
+    { exercise_id: "x1", weight: 80, reps: 8 },
+    { exercise_id: "x1", weight: 80, reps: 8 },
+    { exercise_id: "x2", weight: 100, reps: 10 },
+  ];
+  const st = W.sessionStats(ex, sets);
+  assert.equal(st.planned, 7);
+  assert.equal(st.done, 3);
+  assert.equal(st.percent, 43);
+  assert.equal(st.exercisesDone, 2);
+  assert.equal(st.volume, 80 * 8 + 80 * 8 + 100 * 10);
+});
+
+check("прошлый раз: самая свежая другая тренировка, по порядку подходов", () => {
+  const sets = [
+    wset("s3", day(-30), 1, { weight: 70, reps: 8 }),
+    wset("s2", day(-7), 2, { weight: 75, reps: 7 }),
+    wset("s2", day(-7), 1, { weight: 75, reps: 8 }),
+    wset("s1", day(0), 1, { weight: 80, reps: 8 }),
+  ];
+  const prev = W.previousSets(sets, "x1", "s1");
+  assert.equal(prev.day, day(-7));
+  assert.deepEqual(prev.sets.map((x) => x.set_no), [1, 2]);
+  assert.equal(W.previousLabel(prev, "weight"), "75 × 8, 75 × 7");
+  assert.equal(W.previousSets(sets, "x1", "s3") !== null, true);
+  assert.equal(W.previousSets([], "x1", "s1"), null);
+});
+
+check("строки подходов: план плюс всё, что отметили сверх него", () => {
+  const logged = [
+    { set_no: 1, weight: 80, reps: 8 },
+    { set_no: 5, weight: 85, reps: 5 },
+  ];
+  const rows = W.setRows(wex({ target_sets: 3 }), logged);
+  assert.deepEqual(rows.map((r) => r.no), [1, 2, 3, 4, 5]);
+  assert.equal(rows[0].set.weight, 80);
+  assert.equal(rows[1].set, null);
+  assert.equal(rows[4].extra, true, "пятый подход — сверх плана");
+});
+
+check("подстановка в подход: сперва запись, потом прошлый раз, потом план", () => {
+  const prev = { day: day(-7), sets: [
+    { set_no: 1, weight: 75, reps: 8 },
+    { set_no: 2, weight: 77.5, reps: 6 },
+  ] };
+  const ex = wex({ target_weight: 80, target_reps: 8 });
+  assert.equal(W.setDraft(ex, { logged: { set_no: 1, weight: 82.5, reps: 7 }, prev }).weight, 82.5);
+  assert.equal(W.setDraft(ex, { logged: null, prev, no: 2 }).weight, 77.5, "берём тот же номер подхода");
+  assert.equal(W.setDraft(ex, { logged: null, prev: null, no: 1 }).weight, 80, "иначе план");
+  assert.equal(W.setDraft(ex, { logged: null, prev, no: 9 }).weight, 77.5, "сверх плана — последний прошлый");
+  const done = [{ set_no: 1, weight: 85, reps: 8 }, { set_no: 2, weight: 85, reps: 8 }];
+  assert.equal(
+    W.setDraft(ex, { logged: null, prev, no: 3, done }).weight, 85,
+    "сегодня уже тянем 85 — третий подход не предлагает прошлую неделю"
+  );
+  assert.equal(
+    W.setDraft(ex, { logged: { set_no: 3, weight: 90, reps: 5 }, prev, no: 3, done }).weight, 90,
+    "записанный подход всё равно главнее"
+  );
+});
+
+check("длительность тренировки", () => {
+  const start = new Date("2026-09-12T10:00:00Z");
+  const mk = (mins) => ({
+    started_at: start.toISOString(),
+    finished_at: new Date(start.getTime() + mins * 60000).toISOString(),
+  });
+  assert.equal(W.durationLabel(mk(48)), "48 минут");
+  assert.equal(W.durationLabel(mk(72)), "1 ч 12 мин");
+  assert.equal(W.durationLabel(mk(120)), "2 ч");
+  assert.equal(W.durationLabel(null), "");
+});
+
 console.log(process.exitCode ? "модульные проверки: ЕСТЬ ПАДЕНИЯ" : `модульные проверки: ${passed} ок`);

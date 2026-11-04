@@ -1,7 +1,12 @@
+import { useId } from "react";
 import { motion } from "framer-motion";
 import { hex, rgba } from "../lib/theme";
 
 export function SegmentedControl({ value, onChange, options }) {
+  // у каждого переключателя свой layoutId: два одинаковых на экране
+  // заставляли framer-motion ждать чужую анимацию, и экран переставал
+  // переключаться вовсе
+  const seg = useId();
   return (
     <div className="relative flex p-1 rounded-2xl bg-white/6 border border-white/8">
       {options.map((o) => {
@@ -15,7 +20,7 @@ export function SegmentedControl({ value, onChange, options }) {
           >
             {active && (
               <motion.span
-                layoutId="seg"
+                layoutId={`seg-${seg}`}
                 className="absolute inset-0 rounded-xl bg-white/12 border border-white/10"
                 transition={{ type: "spring", damping: 30, stiffness: 420 }}
               />
