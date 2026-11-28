@@ -9,7 +9,8 @@ import { COLORS, COLOR_KEYS, hex, rgba } from "../lib/theme";
 import { addDays, humanDate, todayISO } from "../lib/date";
 import {
   adjustmentFor, cleanAmountInput, daysLeftIn, doubleSpendHint, feeFor, goalsSummary, money,
-  moneyExact, parseAmount, periodLabel, periodPlan, periodsOf, plainAmount, spendableNow,
+  autoSaves as autoSavesOf, moneyExact, parseAmount, periodLabel, periodPlan, periodsOf, plainAmount,
+  spendableNow,
   walletBalance, withFee,
 } from "../lib/finance";
 
@@ -39,6 +40,7 @@ export default function Money({ onOpenOps }) {
   const [takeFrom, setTakeFrom] = useState(null);
   const [breakdown, setBreakdown] = useState(false);
   const [fixing, setFixing] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
 
   // периоды идут от прихода до прихода, а не по календарю
   const periods = useMemo(() => periodsOf(finOps, today), [finOps, today]);
@@ -59,6 +61,24 @@ export default function Money({ onOpenOps }) {
   // сколько из этого прихода забирают копилки: «не разложено» без этого врёт
   const goalsDue = goals.rows.reduce((s, r) => s + r.due, 0);
   const unplanned = Math.round((plan.free - goalsDue) * 100) / 100;
+  // откладывания, дописанные автоматически при записи прихода: приложение так
+  // больше не делает, но старые записи висят и цель выглядит оплаченной
+  const autoSaves = useMemo(() => autoSavesOf(finOps), [finOps]);
+  const autoSum = autoSaves.reduce((sum, o) => sum + Number(o.amount), 0);
+
+  /** Убираем автоматические откладывания: этих переводов не было */
+  async function cleanAuto() {
+    if (!autoSaves.length || cleaning) return;
+    setCleaning(true);
+    try {
+      for (const op of autoSaves) {
+        if (!(await deleteFinOp(op.id))) return;
+      }
+    } finally {
+      setCleaning(false);
+    }
+  }
+
   // минус почти всегда означает одно: снятие записано и тратой, и откладыванием
   const doubled = useMemo(
     () => (spendable < 0 ? doubleSpendHint(finOps, period) : null),
@@ -334,6 +354,29 @@ export default function Money({ onOpenOps }) {
               + добавить
             </button>
           </div>
+
+          {autoSaves.length > 0 && (
+            <div
+              className="mb-3 px-4 py-3 rounded-2xl"
+              style={{ background: rgba("amber", 0.12), border: `1px solid ${rgba("amber", 0.26)}` }}
+            >
+              <div className="text-[13px] leading-relaxed" style={{ color: hex("amber") }}>
+                {autoSaves.length === 1 ? "Одно откладывание" : `${autoSaves.length} откладывания`}
+                {" "}на {money(autoSum, currency)} приложение записало само, когда вы отметили приход.
+                Больше так не делает: взнос отмечаете вы, когда реально переводите деньги.
+                Если уберёте — накопленное по копилкам уменьшится на {money(autoSum, currency)},
+                а те взносы, что были на самом деле, отметите заново кнопкой «Отложить».
+              </div>
+              <button
+                onClick={cleanAuto}
+                disabled={cleaning}
+                className="press w-full mt-2.5 py-2.5 rounded-xl text-[13.5px] font-bold disabled:opacity-50"
+                style={{ background: rgba("amber", 0.22), color: hex("amber") }}
+              >
+                {cleaning ? "Убираем…" : "Убрать эти записи"}
+              </button>
+            </div>
+          )}
 
           {missing.includes("fin_goals") ? (
             <MissingTable what="Цель-копилка" />
@@ -864,11 +907,12 @@ function GoalRow({ row, currency, onSave, onTake, onEdit }) {
 
         <div className="mt-3">
           {percent !== null && <Progress percent={percent} colorKey={done ? "mint" : color} />}
-          <div className="flex items-center justify-between gap-2 mt-2">
-            <div className="text-[11.5px] text-white/35 min-w-0 truncate">
-              {left !== null && left > 0 ? `осталось собрать ${money(left, currency)}` : "копится"}
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+          {/* подпись отдельной строкой: рядом с кнопками сумма обрезалась
+              до «$3…» на узком экране */}
+          <div className="text-[11.5px] text-white/35 mt-2 truncate">
+            {left !== null && left > 0 ? `осталось собрать ${money(left, currency)}` : "копится"}
+          </div>
+          <div className="flex items-center justify-end gap-1.5 mt-2">
               {saved > 0 && (
                 <button
                   onClick={onTake}
@@ -884,7 +928,6 @@ function GoalRow({ row, currency, onSave, onTake, onEdit }) {
               >
                 Отложить
               </button>
-            </div>
           </div>
 
           {([opening, earmarked, movedOut].filter((v) => v > 0).length > 1 || taken > 0) && (

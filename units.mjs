@@ -710,4 +710,30 @@ check("длительность тренировки", () => {
   assert.equal(W.durationLabel(null), "");
 });
 
+check("автоматические откладывания находятся по подписи и только в своём периоде", () => {
+  const save = (day, amount, note, kind = "save") =>
+    ({ kind, goal_id: "g1", day, amount, note, created_at: `${day}T12:00:00Z` });
+  const ops = [
+    inc("2026-09-25", 1000, "2026-09-25T10:00:00Z", "i0"),
+    save("2026-09-26", 300, "С прихода — Копилка"),
+    inc("2026-10-25", 1000, "2026-10-25T10:00:00Z", "i1"),
+    save("2026-10-25", 550, "С прихода — Копилка"),
+    save("2026-10-26", 100, "отложил сам"),
+    save("2026-10-26", 40, "С прихода — Копилка", "unsave"),
+  ];
+  const period = F.periodFor(ops, "2026-10-27");
+  const inThis = F.autoSaves(ops, period);
+  assert.equal(inThis.length, 1, "в периоде только своё автоматическое откладывание");
+  assert.equal(inThis[0].amount, 550);
+  assert.equal(F.autoSaves(ops, F.periodFor(ops, "2026-09-27")).length, 1, "в прошлом периоде своё");
+  const all = F.autoSaves(ops);
+  assert.equal(all.length, 2, "без периода — все за всё время");
+  assert.deepEqual(all.map((o) => o.amount), [300, 550]);
+  assert.deepEqual(F.autoSaves([]), [], "пустой список — нечего убирать");
+  assert.deepEqual(
+    F.autoSaves([{ kind: "save", note: "отложил сам", day: "2026-10-26" }]), [],
+    "ручные записи не трогаем"
+  );
+});
+
 console.log(process.exitCode ? "модульные проверки: ЕСТЬ ПАДЕНИЯ" : `модульные проверки: ${passed} ок`);

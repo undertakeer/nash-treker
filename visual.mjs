@@ -249,6 +249,14 @@ await tap("Потратить");
 await checkSheetWidth("трата из копилки");
 await shot("11-трата-из-копилки");
 await tap("Отмена");
+await tap("Надо внести");
+await checkSheetWidth("взнос в копилку");
+await shot("17-взнос");
+await tap("Отмена");
+// копилки живут внизу экрана — без прокрутки их на снимке не видно
+await page.evaluate(() => { const m = document.querySelector("main"); if (m) m.scrollTop = m.scrollHeight; });
+await new Promise((r) => setTimeout(r, 500));
+await shot("18-копилки");
 
 // тренировки: запись подхода, состав программы и прогресс
 await tap("Тренировки");

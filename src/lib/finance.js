@@ -183,6 +183,27 @@ function inPeriod(op, period) {
   return !startedAfter(op, period.nextFrom, period.nextAt, period.nextIncomeId);
 }
 
+/**
+ * Пометка, которой приложение подписывало откладывания, когда дописывало их
+ * само при записи прихода. Так больше не делаем: цель сразу выглядела
+ * оплаченной, хотя денег туда никто не переводил. Старые записи надо найти
+ * и убрать — по этой самой подписи.
+ */
+export const AUTO_SAVE_NOTE = "С прихода — ";
+
+/**
+ * Автоматические откладывания. Без периода — все за всё время: такие записи
+ * и в прошлых месяцах мешают, из-за них редактор копилки не даёт поставить
+ * настоящую сумму («меньше записанного нельзя»).
+ */
+export function autoSaves(ops, period = null) {
+  return ops.filter(
+    (o) => o.kind === "save"
+      && String(o.note || "").startsWith(AUTO_SAVE_NOTE)
+      && (!period || inPeriod(o, period))
+  );
+}
+
 export function periodPlan(envelopes, ops, period) {
   const mine = ops.filter((o) => inPeriod(o, period));
   const income = mine.filter((o) => o.kind === "income").reduce((s, o) => s + num(o.amount), 0);

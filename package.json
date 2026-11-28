@@ -12,7 +12,7 @@
     "check": "npm run lint && npm run units && npm run rules && npm run smoke && npm run bundle:functions",
     "bundle:functions": "node ./scripts/bundle-functions.mjs",
     "map:style": "node ./scripts/build-map-style.mjs",
-    "visual": "node ./visual.mjs",
+    "visual": "vite build && node ./visual.mjs",
     "units": "node ./units.mjs",
     "rules": "node ./money-rules.mjs"
   },
