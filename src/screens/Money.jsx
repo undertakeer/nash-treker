@@ -21,7 +21,7 @@ const EMOJI = [
 export default function Money({ onOpenOps }) {
   const {
     me, envelopes, finOps, finGoals, missing,
-    addFinOp, updateFinOp, deleteFinOp, addIncomeWithSavings,
+    addFinOp, updateFinOp, deleteFinOp,
   } = useStore();
   const feePercent = Number(me?.fin_fee_percent ?? 1);
   const currency = me?.fin_currency || "$";
@@ -521,7 +521,10 @@ export default function Money({ onOpenOps }) {
         today={today}
         onClose={() => setIncome(false)}
         onSubmit={async (amount, note, day) => {
-          await addIncomeWithSavings({ envelope_id: null, amount, note: note || null, day });
+          // приход только зачисляется: откладывание по копилкам — отдельное
+          // решение, иначе цель сразу выглядит оплаченной, хотя денег туда
+          // никто не переводил
+          await addFinOp({ envelope_id: null, kind: "income", amount, note: note || null, day });
           setIncome(false);
           setIndex(null);
         }}
@@ -798,7 +801,7 @@ function IncomeSheet({ open, currency, today, onClose, onSubmit }) {
     <AmountSheet
       open={open}
       title="Пришли деньги"
-      hint="Приход добавится на кошелёк и разойдётся по долям."
+      hint="Приход добавится на кошелёк, лимиты разделов начнут новый период. По копилкам приложение само ничего не откладывает — отложите, когда реально переведёте."
       actionLabel="Записать приход"
       colorKey="mint"
       currency={currency}
@@ -896,22 +899,26 @@ function GoalRow({ row, currency, onSave, onTake, onEdit }) {
           )}
 
           {due > 0 && (
-            <div
-              className="mt-2.5 px-3 py-2 rounded-xl text-[12.5px] font-semibold flex items-center gap-2"
-              style={{
-                background: settled ? rgba("mint", 0.14) : rgba("amber", 0.14),
-                color: settled ? hex("mint") : hex("amber"),
-              }}
-            >
-              {settled ? (
-                <>✅ В этом периоде внесено {money(paid, currency)}</>
-              ) : (
-                <>
+            settled ? (
+              <div
+                className="mt-2.5 px-3 py-2 rounded-xl text-[12.5px] font-semibold flex items-center gap-2"
+                style={{ background: rgba("mint", 0.14), color: hex("mint") }}
+              >
+                ✅ В этом периоде внесено {money(paid, currency)}
+              </div>
+            ) : (
+              <button
+                onClick={onSave}
+                className="press w-full mt-2.5 px-3 py-2 rounded-xl text-[12.5px] font-semibold flex items-center justify-between gap-2 text-left"
+                style={{ background: rgba("amber", 0.14), color: hex("amber") }}
+              >
+                <span className="min-w-0 truncate">
                   ⏳ Надо внести {money(pending, currency)}
                   {paid > 0 ? ` · уже внесено ${money(paid, currency)} из ${money(due, currency)}` : ""}
-                </>
-              )}
-            </div>
+                </span>
+                <span className="shrink-0 opacity-70">отложить ›</span>
+              </button>
+            )
           )}
         </div>
       </div>

@@ -7,7 +7,6 @@ import { todayISO } from "./date";
 import { emailToLogin } from "./auth";
 import { pathFromPublicUrl, photoVariants } from "./image";
 import { freezesLeftInWeek, streak } from "./stats";
-import { roundAllocation } from "./finance";
 
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
@@ -1382,49 +1381,6 @@ export function StoreProvider({ children }) {
     [showToast]
   );
 
-  /**
-   * Приход вместе с автоматическим откладыванием: у каждой цели своя доля
-   * с зарплаты, и записывать её руками каждый раз незачем.
-   */
-  const addIncomeWithSavings = useCallback(
-    async (fields) => {
-      const income = await addFinOp({ ...fields, kind: "income" });
-      if (!income) return null;
-
-      const due = finGoals.filter((g) => !g.archived && Number(g.per_income) > 0);
-      // уже накопленное по цели: доприложенное плюс все откладывания
-      const savedOf = (g) => Number(g.opening || 0) + finOps
-        .filter((o) => o.kind === "save" && o.goal_id === g.id)
-        .reduce((sum, o) => sum + Number(o.amount), 0);
-
-      let done = 0;
-      for (const g of due) {
-        // доля считается от этого прихода и округляется так же, как лимиты
-        const planned = g.per_mode === "percent"
-          ? roundAllocation((Number(fields.amount) * Number(g.per_income)) / 100)
-          : Number(g.per_income);
-        // в собранную цель больше не доливаем: берём только остаток до суммы
-        const room = g.target === null || g.target === undefined
-          ? null
-          : Math.max(0, Number(g.target) - savedOf(g));
-        const amount = room === null ? planned : Math.min(planned, room);
-        if (amount <= 0) continue;
-        await addFinOp({
-          kind: "save",
-          goal_id: g.id,
-          envelope_id: null,
-          amount,
-          note: `С прихода — ${g.title}`,
-          day: fields.day,
-        });
-        done++;
-      }
-      if (done) showToast(`Отложено по ${done} ${done === 1 ? "копилке" : "копилкам"}`, "🎯");
-      return income;
-    },
-    [addFinOp, finGoals, finOps, showToast]
-  );
-
   // ---------- тренировки ----------
   const nextPos = (list) => list.reduce((m, x) => Math.max(m, x.position || 0), 0) + 1;
 
@@ -1785,7 +1741,7 @@ export function StoreProvider({ children }) {
     createMedEvent, updateMedEvent, toggleMedEvent, deleteMedEvent,
     createEnvelope, updateEnvelope, deleteEnvelope,
     addFinOp, updateFinOp, deleteFinOp, setTabs, setTabGap,
-    createGoalSaving, updateGoalSaving, deleteGoalSaving, addIncomeWithSavings,
+    createGoalSaving, updateGoalSaving, deleteGoalSaving,
     createWorkout, updateWorkout, deleteWorkout,
     createBlock, updateBlock, deleteBlock, reorderBlocks,
     createExercise, updateExercise, deleteExercise, reorderExercises,

@@ -17,7 +17,11 @@ export function authSeed() {
     { id: uid, display_name: "Иззат", accent: "mint", emoji: "🙂", mood: "fire", mood_at: new Date().toISOString(), timezone: "Asia/Tashkent", fin_currency: "$", fin_fee_percent: 1, tabs: ["home","today","tasks","gym","meds","money","map","together","profile"], created_at: "2026-01-01T00:00:00Z" },
     { id: pid, display_name: "Лера", accent: "pink", emoji: "🥰", mood: "love", mood_text: "жду вечера", mood_at: new Date().toISOString(), timezone: "Asia/Tashkent", created_at: "2026-01-01T00:00:00Z" },
   ]);
-  const today = new Date().toISOString().slice(0, 10);
+  // дату берём по местному времени, как todayISO() в приложении: toISOString()
+  // отдаёт UTC, и после полуночи тестовые данные уезжали на день назад
+  const iso = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const today = iso(new Date());
   put("habits", [
     { id: "h1", title: "Ходить в зал", icon: "🏋️", color: "mint", kind: "shared", schedule_type: "daily", target_per_week: 7, weekdays: [1,2,3,4,5,6,7], status: "active", pinned: true, position: 0, goal_days: 30, created_at: "2026-06-01T00:00:00Z" },
     { id: "h2", title: "Читать", icon: "📚", color: "violet", kind: "personal", owner_id: uid, schedule_type: "times_per_week", target_per_week: 5, weekdays: [1,2,3,4,5,6,7], status: "active", position: 1, created_at: "2026-06-01T00:00:00Z" },
@@ -43,7 +47,7 @@ export function authSeed() {
     { id: "wl1", owner_id: uid, title: "Кроссовки New Balance 530", emoji: "👟", color: "violet", price: 1200000, currency: "сум", url: "https://asaxiy.uz/product/nb530", note: "размер 42, серые", priority: 1, status: "want", position: 1, created_by: uid, created_at: new Date().toISOString() },
     { id: "wl2", owner_id: pid, title: "Наушники", emoji: "🎧", color: "pink", price: 90, currency: "$", status: "want", position: 2, created_by: pid, created_at: new Date().toISOString() },
   ]);
-  const plusDays = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const plusDays = (n) => iso(new Date(Date.now() + n * 86400000));
   put("meds", [
     { id: "m1", owner_id: uid, title: "Роаккутан", emoji: "💊", color: "teal", dose: "1 капсула 20 мг после еды", schedule_type: "daily", target_per_week: 7, weekdays: [1,2,3,4,5,6,7], every_n_days: 2, times: ["09:00", "21:00"], start_date: plusDays(-20), end_date: plusDays(100), reminder: true, status: "active", position: 1, created_at: new Date().toISOString() },
     { id: "m2", owner_id: uid, title: "Дифферин", emoji: "🧴", color: "violet", dose: "тонким слоем на ночь", schedule_type: "times_per_week", target_per_week: 4, weekdays: [1,2,3,4,5,6,7], every_n_days: 2, times: ["22:30"], start_date: plusDays(-10), end_date: null, reminder: true, status: "active", position: 2, created_at: new Date().toISOString() },
