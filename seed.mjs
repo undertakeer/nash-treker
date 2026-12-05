@@ -25,12 +25,15 @@ export function authSeed() {
   put("habits", [
     { id: "h1", title: "Ходить в зал", icon: "🏋️", color: "mint", kind: "shared", schedule_type: "daily", target_per_week: 7, weekdays: [1,2,3,4,5,6,7], status: "active", pinned: true, position: 0, goal_days: 30, created_at: "2026-06-01T00:00:00Z" },
     { id: "h2", title: "Читать", icon: "📚", color: "violet", kind: "personal", owner_id: uid, schedule_type: "times_per_week", target_per_week: 5, weekdays: [1,2,3,4,5,6,7], status: "active", position: 1, created_at: "2026-06-01T00:00:00Z" },
+    { id: "h4", title: "Чистить зубы", icon: "🪥", color: "sky", kind: "personal", owner_id: uid, schedule_type: "daily", target_per_week: 7, weekdays: [1,2,3,4,5,6,7], parts_per_day: 2, status: "active", position: 3, created_at: "2026-06-01T00:00:00Z" },
     { id: "h3", title: "Йога", icon: "🧘", color: "pink", kind: "personal", owner_id: pid, schedule_type: "daily", target_per_week: 7, weekdays: [1,2,3,4,5,6,7], status: "completed", position: 2, completed_at: "2026-08-01T00:00:00Z", created_at: "2026-05-01T00:00:00Z" },
   ]);
   put("checkins", [
     { habit_id: "h1", user_id: uid, day: today, created_at: new Date().toISOString(), photo_url: "http://x/p.jpg", thumb_url: "http://x/t.jpg", note: "тяжело" },
     { habit_id: "h1", user_id: pid, day: today, created_at: new Date().toISOString() },
     { habit_id: "h2", user_id: uid, day: today, created_at: new Date().toISOString() },
+    // утром почистил, вечером ещё нет — день закрыт наполовину
+    { habit_id: "h4", user_id: uid, day: today, parts: 1, created_at: new Date().toISOString() },
   ]);
   put("events", [{ id: "e1", type: "checkin", actor_id: pid, habit_id: "h1", payload: { title: "Ходить в зал", icon: "🏋️" }, created_at: new Date().toISOString(), reactions: [] }]);
   put("achievements", [{ id: "a1", user_id: uid, habit_id: "h1", code: "streak_7", earned_at: new Date().toISOString() }]);

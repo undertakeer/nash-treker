@@ -5,6 +5,7 @@ import { Button, Field, Switch, TextInput } from "../components/ui";
 import { COLORS, COLOR_KEYS, hex, rgba } from "../lib/theme";
 import { WEEKDAY_SHORT } from "../lib/date";
 import { useStore } from "../lib/store";
+import { dayParts } from "../lib/stats";
 
 const EMOJI = [
   "💧","🏃","🏋️","🧘","📚","✍️","🎯","💤","🥗","🍎","☕","🚭","💊","🦷","🧴","🚿",
@@ -29,7 +30,7 @@ function daysWord(n) {
 
 const EMPTY = {
   title: "", icon: "💧", color: "mint", kind: "shared",
-  schedule_type: "daily", target_per_week: 7, weekdays: [1, 2, 3, 4, 5, 6, 7],
+  schedule_type: "daily", target_per_week: 7, weekdays: [1, 2, 3, 4, 5, 6, 7], parts_per_day: 1,
   reminder_enabled: false, reminder_time: "09:00", goal_days: null, pinned: false,
 };
 
@@ -62,6 +63,7 @@ export default function HabitEditor({ open, onClose, habit }) {
       weekdays: form.schedule_type === "weekdays" ? form.weekdays : [1, 2, 3, 4, 5, 6, 7],
       reminder_enabled: form.reminder_enabled,
       reminder_time: form.reminder_time,
+      parts_per_day: Math.min(6, Math.max(1, Number(form.parts_per_day) || 1)),
       goal_days: form.goal_days ? Math.min(GOAL_MAX, Math.max(1, Math.round(form.goal_days))) : null,
       pinned: form.pinned,
     };
@@ -229,6 +231,37 @@ export default function HabitEditor({ open, onClose, habit }) {
                     </button>
                   );
                 })}
+              </div>
+            )}
+          </Field>
+
+          <Field
+            label="Сколько раз в день"
+            hint={Number(form.parts_per_day) > 1
+              ? "День закроется, когда отметите все части. Пока сделана половина, кружок закрашен наполовину и стрик ждёт."
+              : "Чистить зубы — два раза, тренироваться — один. Можно поменять в любой момент."}
+          >
+            <div className="flex gap-1.5">
+              {[1, 2, 3, 4, 5, 6].map((n) => {
+                const on = (Number(form.parts_per_day) || 1) === n;
+                return (
+                  <button
+                    key={n}
+                    onClick={() => set({ parts_per_day: n })}
+                    className="flex-1 aspect-square rounded-xl text-[14px] font-bold press"
+                    style={{
+                      background: on ? hex(color) : "rgba(255,255,255,.06)",
+                      color: on ? "#0A0A0E" : "rgba(255,255,255,.6)",
+                    }}
+                  >
+                    {n}
+                  </button>
+                );
+              })}
+            </div>
+            {editing && Number(form.parts_per_day) > dayParts(habit) && (
+              <div className="text-[12px] mt-2" style={{ color: hex("amber") }}>
+                Прошлые отметки останутся выполненными — задним числом ничего не порвётся.
               </div>
             )}
           </Field>

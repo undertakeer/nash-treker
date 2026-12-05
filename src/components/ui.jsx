@@ -50,7 +50,20 @@ export function Flame({ value, size = 13, className = "" }) {
   );
 }
 
-export function CheckCircle({ done, onClick, size = 34, colorKey = "mint", disabled }) {
+/**
+ * Кружок отметки. У привычки на несколько раз в день показывает долю:
+ * почистил зубы утром — кружок закрашен наполовину.
+ */
+export function CheckCircle({
+  done, onClick, size = 34, colorKey = "mint", disabled, parts = 0, total = 1,
+}) {
+  const partial = !done && total > 1 && parts > 0;
+  const ratio = partial ? Math.min(1, parts / total) : 0;
+  const ring = done || partial ? hex(colorKey) : "rgba(255,255,255,.22)";
+  const label = total > 1
+    ? `Отмечено ${done ? total : parts} из ${total}`
+    : done ? "Отменить отметку" : "Отметить";
+
   return (
     <button
       onClick={(e) => { e.stopPropagation(); if (!disabled) onClick?.(); }}
@@ -59,21 +72,35 @@ export function CheckCircle({ done, onClick, size = 34, colorKey = "mint", disab
       style={{
         width: size,
         height: size,
-        background: done ? hex(colorKey) : "rgba(255,255,255,.09)",
-        border: `1.5px solid ${done ? hex(colorKey) : "rgba(255,255,255,.22)"}`,
+        background: done
+          ? hex(colorKey)
+          : partial
+            ? `conic-gradient(from 180deg, ${hex(colorKey)} ${ratio * 360}deg, rgba(255,255,255,.09) 0)`
+            : "rgba(255,255,255,.09)",
+        border: `1.5px solid ${ring}`,
         opacity: disabled ? 0.35 : 1,
       }}
-      aria-label={done ? "Отменить отметку" : "Отметить"}
+      aria-label={label}
     >
-      <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24" fill="none">
-        <path
-          d="M5 12.5l4.2 4.2L19 7"
-          stroke={done ? "#0A0A0E" : "rgba(255,255,255,.55)"}
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      {partial ? (
+        <span
+          className="font-extrabold leading-none"
+          // белым: цифра ложится и на закрашенную половину, и на тёмную
+          style={{ fontSize: size * 0.42, color: "#fff", textShadow: "0 1px 2px rgba(0,0,0,.45)" }}
+        >
+          {parts}
+        </span>
+      ) : (
+        <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24" fill="none">
+          <path
+            d="M5 12.5l4.2 4.2L19 7"
+            stroke={done ? "#0A0A0E" : "rgba(255,255,255,.55)"}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
     </button>
   );
 }

@@ -86,6 +86,24 @@ export async function subscriptionCount(userId) {
   return error ? 0 : count || 0;
 }
 
+/**
+ * Когда серверу в последний раз было что отправить. Пусто значит, что
+ * плановые уведомления ни разу не срабатывали: либо не выложена функция
+ * cron-reminders, либо не прогнано расписание из supabase/cron.sql.
+ */
+export async function lastNotificationAt(userId) {
+  if (!userId) return null;
+  const { data, error } = await supabase
+    .from("notification_log")
+    .select("sent_at, kind")
+    .eq("user_id", userId)
+    .order("sent_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data;
+}
+
 /** Просит сервер прислать пуш самому себе — проверка всей цепочки целиком */
 export async function sendTestPush() {
   const { data, error } = await supabase.functions.invoke("notify", { body: { kind: "test" } });

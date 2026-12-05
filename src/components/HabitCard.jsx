@@ -3,11 +3,12 @@ import { AvatarStack } from "./Avatar";
 import WeekStrip from "./WeekStrip";
 import { CheckCircle, Flame } from "./ui";
 import { cardStyle, hex } from "../lib/theme";
-import { isScheduled, scheduleLabel, streak } from "../lib/stats";
+import { dayParts, isScheduled, scheduleLabel, streak } from "../lib/stats";
 import { todayISO, weekDays } from "../lib/date";
 
 export default function HabitCard({
-  habit, featured = false, participants, doneSets, freezeSets = {}, myId, canCheck, onOpen, onToggle,
+  habit, featured = false, participants, doneSets, freezeSets = {}, myId, myParts = 0,
+  canCheck, onOpen, onToggle,
 }) {
   const today = todayISO();
   const color = habit.color || "mint";
@@ -37,6 +38,7 @@ export default function HabitCard({
       : freezeSets[participants[0]?.id] || new Set();
   const value = streak(habit, streakSet, freezeSet);
 
+  const parts = dayParts(habit);
   const iDid = myId ? doneSets[myId]?.has(today) : false;
   const doneIds = participants.filter((p) => doneSets[p.id]?.has(today)).map((p) => p.id);
 
@@ -64,6 +66,8 @@ export default function HabitCard({
             colorKey={color}
             size={featured ? 33 : 29}
             disabled={!canCheck}
+            parts={myParts}
+            total={parts}
             onClick={onToggle}
           />
         </div>
@@ -80,6 +84,7 @@ export default function HabitCard({
         </div>
         <div className="text-white/45 font-medium truncate" style={{ fontSize: featured ? 14 : 12.5 }}>
           {scheduleLabel(habit)}
+          {parts > 1 && ` · ${iDid ? parts : myParts} из ${parts} сегодня`}
         </div>
       </div>
 

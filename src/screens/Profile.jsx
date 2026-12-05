@@ -6,6 +6,8 @@ import { ALL_TABS, visibleTabs } from "../lib/tabs";
 import Password from "./Password";
 import EditProfile from "./EditProfile";
 import TabsSettings from "./TabsSettings";
+import ThemePicker from "./ThemePicker";
+import { activeTheme } from "../lib/themes";
 import { emailToLogin } from "../lib/auth";
 import { useStore, TAB_GAP_DEFAULT, TAB_GAP_MAX, TAB_GAP_MIN } from "../lib/store";
 import { hex, rgba } from "../lib/theme";
@@ -23,12 +25,14 @@ export default function Profile({ onOpenNotifications, onOpen }) {
   const {
     me, uid, habits, checkins, achievements, doneSetFor, freezeSetFor,
     updateProfile, signOut, restoreHabit, points, photos, session, loadStorageUsage,
-    tabs, setTabs, tabGap, setTabGap,
+    tabs, setTabs, tabGap, setTabGap, theme,
   } = useStore();
   const [usage, setUsage] = useState(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [tabTune, setTabTune] = useState(false);
   const [tabsOpen, setTabsOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const look = activeTheme(theme);
 
   const shownTabs = visibleTabs(tabs);
   const [editOpen, setEditOpen] = useState(false);
@@ -260,6 +264,13 @@ export default function Profile({ onOpenNotifications, onOpen }) {
             right={<span className="text-white/25">›</span>}
           />
           <Row
+            icon={look.emoji}
+            title="Оформление"
+            subtitle={look.label}
+            onClick={() => setThemeOpen(true)}
+            right={<span className="text-white/25">›</span>}
+          />
+          <Row
             icon="🗂"
             title="Вкладки"
             subtitle={`${shownTabs.length} из ${ALL_TABS.length} показываются`}
@@ -394,6 +405,7 @@ export default function Profile({ onOpenNotifications, onOpen }) {
 
       <EditProfile open={editOpen} onClose={() => setEditOpen(false)} />
       <TabsSettings open={tabsOpen} onClose={() => setTabsOpen(false)} />
+      <ThemePicker open={themeOpen} onClose={() => setThemeOpen(false)} />
       <Password open={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </div>
   );

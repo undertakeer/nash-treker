@@ -5,9 +5,12 @@ import { Empty, SegmentedControl } from "../components/ui";
 import { useStore } from "../lib/store";
 import { todayISO } from "../lib/date";
 import { activeMood, moodLabel } from "../lib/moods";
+import { dayParts } from "../lib/stats";
 
 export default function Home({ onOpenHabit, onCreate, onBurst }) {
-  const { habits, profiles, me, partner, uid, doneSetFor, freezeSetFor, toggleCheckin, loading } = useStore();
+  const {
+    habits, profiles, me, partner, uid, doneSetFor, freezeSetFor, partsOf, toggleCheckin, loading,
+  } = useStore();
   const [tab, setTab] = useState("shared");
   const partnerMood = activeMood(partner);
 
@@ -58,10 +61,9 @@ export default function Home({ onOpenHabit, onCreate, onBurst }) {
     return out;
   };
 
+  // салют только когда день закрыт целиком: на половине зубов рано
   function handleToggle(h) {
-    const wasDone = doneSetFor(h.id, uid).has(todayISO());
-    toggleCheckin(h);
-    if (!wasDone) onBurst?.(h.color);
+    toggleCheckin(h).then((parts) => { if (parts === dayParts(h)) onBurst?.(h.color); });
   }
 
   return (
@@ -132,6 +134,7 @@ export default function Home({ onOpenHabit, onCreate, onBurst }) {
                   doneSets={setsOf(h)}
                   freezeSets={freezesOf(h)}
                   myId={uid}
+                  myParts={partsOf(h.id, uid, todayISO())}
                   canCheck={h.kind === "shared" || h.owner_id === uid}
                   onOpen={() => onOpenHabit(h.id)}
                   onToggle={() => handleToggle(h)}
@@ -149,6 +152,7 @@ export default function Home({ onOpenHabit, onCreate, onBurst }) {
                       doneSets={setsOf(h)}
                       freezeSets={freezesOf(h)}
                       myId={uid}
+                      myParts={partsOf(h.id, uid, todayISO())}
                       canCheck={h.kind === "shared" || h.owner_id === uid}
                       onOpen={() => onOpenHabit(h.id)}
                       onToggle={() => handleToggle(h)}

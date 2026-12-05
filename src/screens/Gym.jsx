@@ -689,7 +689,7 @@ function filled(f, kind) {
 }
 
 function SetSheet({ open, session, ex, allSets, canEdit, onClose, onHistory, onBurst }) {
-  const { logSet, deleteSet, updateExercise } = useStore();
+  const { logSet, deleteSet, updateExercise, showToast } = useStore();
   const [edits, setEdits] = useState({});
   const [extra, setExtra] = useState(0);
   const [rest, setRest] = useState(0);
@@ -750,7 +750,17 @@ function SetSheet({ open, session, ex, allSets, canEdit, onClose, onHistory, onB
       return;
     }
     const form = readRow(row);
-    if (!filled(form, kindId)) return;
+    // пустой подход раньше просто не записывался и ничего не говорил —
+    // со стороны это выглядело как «галочка не нажимается»
+    if (!filled(form, kindId)) {
+      showToast(
+        kindId === "time" ? "Впишите, сколько секунд продержались"
+          : kindId === "cardio" ? "Впишите минуты или километры"
+            : "Впишите, сколько повторов получилось",
+        "✍️"
+      );
+      return;
+    }
     const ok = await logSet(session, ex, row.no, fromForm(form, kindId));
     if (ok) {
       onBurst?.(color);

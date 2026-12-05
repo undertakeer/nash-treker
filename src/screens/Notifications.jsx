@@ -3,8 +3,10 @@ import Sheet from "../components/Sheet";
 import { Button, Card, Row, Switch } from "../components/ui";
 import { useStore } from "../lib/store";
 import {
-  disablePush, enablePush, isIOS, isStandalone, pushState, sendTestPush, subscriptionCount,
+  disablePush, enablePush, isIOS, isStandalone, lastNotificationAt, pushState, sendTestPush,
+  subscriptionCount,
 } from "../lib/push";
+import { relativeDay } from "../lib/date";
 
 export default function Notifications({ open, onClose }) {
   const { prefs, updatePrefs, uid, habits, updateHabit, showToast } = useStore();
@@ -13,11 +15,13 @@ export default function Notifications({ open, onClose }) {
   const [devices, setDevices] = useState(null);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
+  const [lastSent, setLastSent] = useState(undefined);
 
   useEffect(() => {
     if (!open) return;
     pushState().then(setState);
     subscriptionCount(uid).then(setDevices);
+    lastNotificationAt(uid).then(setLastSent);
     setTestResult(null);
   }, [open, uid]);
 
@@ -121,6 +125,17 @@ export default function Notifications({ open, onClose }) {
             ok={devices > 0}
             label={devices === null ? "Устройств в базе: …" : `Устройств в базе: ${devices}`}
             hint="Сюда записывается каждый телефон, где вы включили уведомления."
+          />
+          <CheckRow
+            ok={Boolean(lastSent)}
+            label={lastSent === undefined
+              ? "Плановые напоминания: …"
+              : lastSent
+                ? `Плановые напоминания идут · последнее ${relativeDay(String(lastSent.sent_at).slice(0, 10))}`
+                : "Плановых напоминаний ещё не было"}
+            hint={lastSent
+              ? "Это напоминания по расписанию: привычки, лекарства, события курса."
+              : "Проверка «Прислать тестовое» проверяет только отправку. За расписание отвечает отдельная функция cron-reminders и файл supabase/cron.sql — пока они не выложены, напоминания сами приходить не будут."}
           />
           <div className="px-4 py-4">
             <Button onClick={runTest} disabled={testing} variant="ghost">

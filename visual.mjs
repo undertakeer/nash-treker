@@ -289,6 +289,10 @@ await tap("Профиль");
 await tap("Вкладки");
 await checkSheetWidth("вкладки");
 await tap("Закрыть");
+await tap("Оформление");
+await checkSheetWidth("оформление");
+await shot("19-оформление");
+await tap("Закрыть");
 
 await tap("Мы");
 await tap("Вишлист");

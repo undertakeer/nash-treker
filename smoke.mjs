@@ -98,6 +98,15 @@ if (mounted && process.argv[3] === "auth") {
   };
 
   await click("Сегодня");
+  // привычка на два раза в день: половина дня видна прямо в списке
+  {
+    const t = (g.document.getElementById("root").textContent || "");
+    steps.push(
+      t.includes("Чистить зубы") && t.includes("1 из 2")
+        ? "ок: половина дня видна у привычки на два раза"
+        : "УПАЛО: привычка по частям не показывает половину"
+    );
+  }
   await click("Задачи");
   await click("Купить корм");   await click("Отмена");
   // тренировки: журнал подхода, состав программы и прогресс
@@ -211,6 +220,16 @@ if (mounted && process.argv[3] === "auth") {
   await click("Профиль");
   await click("Сменить пароль"); await click("Отмена");
   await click("Уведомления");    await click("Закрыть");
+  await click("Оформление");
+  {
+    const t = (g.document.getElementById("root").textContent || "");
+    steps.push(
+      t.includes("По сезону") && t.includes("Новый год")
+        ? "ок: оформление выбирается"
+        : "УПАЛО: экран оформления не собрался"
+    );
+  }
+  await click("Закрыть");
   await click("Привычки");
   await click("Ходить в зал");
   await click("•••", { exact: true });

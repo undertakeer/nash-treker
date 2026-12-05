@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { StoreProvider, useStore } from "./lib/store";
 import { visibleTabs } from "./lib/tabs";
+import { activeTheme } from "./lib/themes";
 import Auth from "./screens/Auth";
 import Home from "./screens/Home";
 import Today from "./screens/Today";
@@ -28,10 +29,11 @@ import Notifications from "./screens/Notifications";
 import TabBar from "./components/TabBar";
 import Toast from "./components/Toast";
 import Confetti from "./components/Confetti";
+import Snow from "./components/Snow";
 import InstallHint from "./components/InstallHint";
 
 function Shell() {
-  const { session, toast, online, pendingCount, places, tabs } = useStore();
+  const { session, toast, online, pendingCount, places, tabs, theme } = useStore();
   const [tab, setTab] = useState("home");
   const [openHabit, setOpenHabit] = useState(null);
   const [editor, setEditor] = useState({ open: false, habit: null });
@@ -55,6 +57,7 @@ function Shell() {
   }, []);
 
   const tabIds = useMemo(() => visibleTabs(tabs), [tabs]);
+  const look = useMemo(() => activeTheme(theme), [theme]);
 
   // вкладку могли только что спрятать в настройках — уводим на первую видимую
   useEffect(() => {
@@ -80,7 +83,7 @@ function Shell() {
       {(!online || pendingCount > 0) && (
         <div className="relative z-30 shrink-0 text-center text-[12px] font-semibold py-1.5 bg-amber-400/12 text-amber-200/85">
           {online
-            ? `Досинхронизируем ${pendingCount} отметок…`
+            ? `Досинхронизируем ${pendingCount} записей…`
             : "Офлайн — отметки сохранятся и уедут позже"}
         </div>
       )}
@@ -143,6 +146,8 @@ function Shell() {
       {/* верхняя растушёвка под статус-баром */}
       <div aria-hidden className="edge-fade-top pointer-events-none fixed inset-x-0 top-0 z-20" />
 
+      {look.id === "ny" && <Snow />}
+
       <TabBar tab={tab} onChange={setTab} ids={tabIds} />
       <InstallHint />
 
@@ -203,7 +208,7 @@ function Shell() {
       <Goals open={modal === "goals"} onClose={() => setModal(null)} />
       <MonthSummary open={modal === "summary"} onClose={() => setModal(null)} />
 
-      {burst && <Confetti key={burst.id} colorKey={burst.colorKey} />}
+      {burst && <Confetti key={burst.id} colorKey={burst.colorKey} snow={look.id === "ny"} />}
       <Toast toast={toast} />
     </div>
   );

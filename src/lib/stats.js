@@ -1,5 +1,11 @@
 import { addDays, diffDays, isoWeekday, startOfWeek, todayISO, weekDays } from "./date";
 
+/**
+ * Сколько раз за день нужно сделать привычку: чистить зубы — дважды.
+ * По умолчанию один раз, как было до появления частей.
+ */
+export const dayParts = (habit) => Math.max(1, Number(habit?.parts_per_day) || 1);
+
 /** Запланирован ли этот день для привычки */
 export function isScheduled(habit, iso) {
   if (habit.schedule_type === "weekdays") {

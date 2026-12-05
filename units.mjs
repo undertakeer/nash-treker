@@ -736,4 +736,32 @@ check("автоматические откладывания находятся 
   );
 });
 
+/* ----------------------------- оформление ----------------------------- */
+
+const TH = M.themes;
+
+check("сезонная тема включается сама и уходит после праздников", () => {
+  assert.equal(TH.activeTheme(null, "2026-12-05").id, "ny", "декабрь — новогодняя");
+  assert.equal(TH.activeTheme(null, "2027-01-07").id, "ny", "каникулы ещё идут");
+  assert.equal(TH.activeTheme(null, "2027-01-20").id, "none", "праздники кончились");
+  assert.equal(TH.activeTheme(null, "2026-07-15").id, "none");
+});
+
+check("выбор руками сильнее сезона", () => {
+  assert.equal(TH.activeTheme("none", "2026-12-25").id, "none", "выключил — значит выключено");
+  assert.equal(TH.activeTheme("ny", "2026-07-15").id, "ny", "хочу снег в июле — пусть будет");
+  assert.equal(TH.activeTheme("auto", "2026-12-25").id, "ny");
+  assert.equal(TH.activeTheme("ерунда", "2026-07-15").id, "none", "неизвестная тема не ломает экран");
+});
+
+check("отсчёт до Нового года", () => {
+  assert.equal(TH.newYearCountdown("2026-12-31").left, 1);
+  assert.equal(TH.newYearCountdown("2026-12-25").left, 7);
+  assert.equal(TH.newYearCountdown("2026-12-25").text, "до 2027-го 7 дней");
+  assert.equal(TH.newYearCountdown("2026-12-02").text, "до 2027-го 30 дней");
+  assert.equal(TH.newYearCountdown("2027-01-01").fresh, true, "в сам праздник не считаем дни");
+  assert.equal(TH.newYearCountdown("2027-01-05").fresh, true);
+  assert.equal(TH.newYearCountdown("2027-01-20").left, 346, "дальше снова отсчёт");
+});
+
 console.log(process.exitCode ? "модульные проверки: ЕСТЬ ПАДЕНИЯ" : `модульные проверки: ${passed} ок`);

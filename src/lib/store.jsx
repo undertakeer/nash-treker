@@ -6,7 +6,7 @@ import { readCache, writeCache } from "./cache";
 import { todayISO } from "./date";
 import { emailToLogin } from "./auth";
 import { pathFromPublicUrl, photoVariants } from "./image";
-import { freezesLeftInWeek, streak } from "./stats";
+import { dayParts, freezesLeftInWeek, streak } from "./stats";
 
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
@@ -322,10 +322,23 @@ export function StoreProvider({ children }) {
     const rest = [];
     for (const job of pending) {
       try {
-        if (job.op === "add") {
+        // подход, записанный в зале без связи: вставляем, а если такой уже
+        // появился (отметили с другого телефона) — переписываем его
+        if (job.what === "set") {
+          const { error } = await supabase.from("workout_sets").insert(job.row);
+          if (error && error.code === "23505") {
+            const { session_id, exercise_id, set_no, ...fields } = job.row;
+            const { error: upd } = await supabase.from("workout_sets").update(fields)
+              .match({ session_id, exercise_id, set_no });
+            if (upd) throw upd;
+          } else if (error) {
+            throw error;
+          }
+        } else if (job.op === "add") {
           const { error } = await supabase
             .from("checkins")
-            .upsert({ habit_id: job.habit_id, user_id: uid, day: job.day });
+            // в старых заданиях частей нет — это обычная отметка на один раз
+            .upsert({ habit_id: job.habit_id, user_id: uid, day: job.day, parts: job.parts || 1 });
           if (error) throw error;
         } else {
           const { error } = await supabase
@@ -339,7 +352,9 @@ export function StoreProvider({ children }) {
       }
     }
     setQueue(rest);
-  }, [uid]);
+    // подходы, уехавшие из очереди, ждут настоящих id из базы
+    if (pending.some((j) => j.what === "set") && rest.length < pending.length) loadAll();
+  }, [uid, loadAll]);
 
   useEffect(() => {
     if (online) flushQueue();
@@ -349,21 +364,61 @@ export function StoreProvider({ children }) {
   const me = useMemo(() => profiles.find((p) => p.id === uid) || null, [profiles, uid]);
   const partner = useMemo(() => profiles.find((p) => p.id !== uid) || null, [profiles, uid]);
 
-  const doneIndex = useMemo(() => {
-    const m = new Set();
-    checkins.forEach((c) => m.add(ckKey(c.habit_id, c.user_id, c.day)));
+  /** Сколько частей дня отмечено: привычка может быть на два раза в день */
+  const partsIndex = useMemo(() => {
+    const m = new Map();
+    checkins.forEach((c) => m.set(ckKey(c.habit_id, c.user_id, c.day), Math.max(1, Number(c.parts) || 1)));
     return m;
   }, [checkins]);
 
+  /** Сколько частей нужно каждой привычке — считаем один раз на все экраны */
+  const partsTarget = useMemo(() => {
+    const m = new Map();
+    habits.forEach((h) => m.set(h.id, dayParts(h)));
+    return m;
+  }, [habits]);
+
+  const partsOf = useCallback(
+    (habitId, userId, day) => partsIndex.get(ckKey(habitId, userId, day)) || 0,
+    [partsIndex]
+  );
+
+  // день закрыт, только когда сделаны все части: половина зубов — ещё не день
+  const doneIndex = useMemo(() => {
+    const m = new Set();
+    checkins.forEach((c) => {
+      const need = partsTarget.get(c.habit_id) || 1;
+      if (Math.max(1, Number(c.parts) || 1) >= need) m.add(ckKey(c.habit_id, c.user_id, c.day));
+    });
+    return m;
+  }, [checkins, partsTarget]);
+
   const doneSetFor = useCallback(
     (habitId, userId) => {
+      const need = partsTarget.get(habitId) || 1;
       const s = new Set();
       checkins.forEach((c) => {
-        if (c.habit_id === habitId && c.user_id === userId) s.add(c.day);
+        if (c.habit_id === habitId && c.user_id === userId
+            && Math.max(1, Number(c.parts) || 1) >= need) s.add(c.day);
       });
       return s;
     },
-    [checkins]
+    [checkins, partsTarget]
+  );
+
+  /** Дни, начатые, но не закрытые до конца — рисуем их половинкой */
+  const partialSetFor = useCallback(
+    (habitId, userId) => {
+      const need = partsTarget.get(habitId) || 1;
+      const s = new Set();
+      if (need < 2) return s;
+      checkins.forEach((c) => {
+        if (c.habit_id === habitId && c.user_id === userId
+            && Math.max(1, Number(c.parts) || 1) < need) s.add(c.day);
+      });
+      return s;
+    },
+    [checkins, partsTarget]
   );
 
   const isDone = useCallback(
@@ -454,48 +509,79 @@ export function StoreProvider({ children }) {
       .catch(() => {});
   }, []);
 
+  /**
+   * Отмечает следующую часть дня и возвращает, сколько их стало. У обычной
+   * привычки это переключатель «сделал / не сделал», у привычки на два раза
+   * в день нажатия идут по кругу: 0 → 1 → 2 → 0.
+   */
   const toggleCheckin = useCallback(
     async (habit, day = todayISO()) => {
-      if (!uid) return;
-      const has = isDone(habit.id, uid, day);
+      if (!uid) return 0;
+      const total = dayParts(habit);
       const key = ckKey(habit.id, uid, day);
+      const current = partsIndex.get(key) || 0;
+      const next = current + 1 > total ? 0 : current + 1;
       const existing = checkins.find(
         (c) => c.habit_id === habit.id && c.user_id === uid && c.day === day
       );
 
       // оптимистично
-      setCheckins((prev) =>
-        has
-          ? prev.filter((c) => ckKey(c.habit_id, c.user_id, c.day) !== key)
-          : [...prev, { habit_id: habit.id, user_id: uid, day, created_at: new Date().toISOString() }]
-      );
+      setCheckins((prev) => {
+        if (next === 0) return prev.filter((c) => ckKey(c.habit_id, c.user_id, c.day) !== key);
+        if (current === 0) {
+          return [...prev, {
+            habit_id: habit.id, user_id: uid, day, parts: next,
+            created_at: new Date().toISOString(),
+          }];
+        }
+        return prev.map((c) =>
+          ckKey(c.habit_id, c.user_id, c.day) === key ? { ...c, parts: next } : c);
+      });
+
+      const remember = () => setQueue((q) => [
+        ...q.filter((j) => !(j.habit_id === habit.id && j.day === day)),
+        { op: next === 0 ? "del" : "add", habit_id: habit.id, day, parts: next },
+      ]);
 
       if (!navigator.onLine) {
-        setQueue((q) => [...q.filter((j) => !(j.habit_id === habit.id && j.day === day)),
-          { op: has ? "del" : "add", habit_id: habit.id, day }]);
-        return;
+        remember();
+        return next;
       }
 
       try {
-        if (has) {
-          await supabase.from("checkins").delete().match({ habit_id: habit.id, user_id: uid, day });
+        if (next === 0) {
+          const { error } = await supabase.from("checkins")
+            .delete().match({ habit_id: habit.id, user_id: uid, day });
+          if (error) throw error;
           if (existing?.photo_url) dropPhotoFiles(existing);
         } else {
-          await supabase.from("checkins").upsert({ habit_id: habit.id, user_id: uid, day });
-          if (day === todayISO()) {
-            supabase.from("events").insert({
-              type: "checkin", actor_id: uid, habit_id: habit.id,
-              payload: { title: habit.title, icon: habit.icon, day },
-            }).then(() => {});
-            notifyPartner(habit);
+          // ошибку записи раньше молча глотали: отметка оставалась на экране,
+          // а в базе её не было — до следующего обновления приложения
+          const { error } = await supabase.from("checkins")
+            .upsert({ habit_id: habit.id, user_id: uid, day, parts: next });
+          if (error) throw error;
+          // лента, подталкивание и бейджи — только когда день закрыт целиком
+          if (next === total) {
+            if (day === todayISO()) {
+              supabase.from("events").insert({
+                type: "checkin", actor_id: uid, habit_id: habit.id,
+                payload: { title: habit.title, icon: habit.icon, day },
+              }).then(() => {});
+              notifyPartner(habit);
+            }
+            awardBadges(habit, day);
           }
-          awardBadges(habit, day);
         }
-      } catch {
-        setQueue((q) => [...q, { op: has ? "del" : "add", habit_id: habit.id, day }]);
+      } catch (error) {
+        remember();
+        // пропущенная миграция сама не пройдёт — об этом надо сказать вслух
+        if (["42P01", "42703", "23514"].includes(error?.code)) {
+          showToast(dbError(error, "Не удалось отметить"), "⚠️");
+        }
       }
+      return next;
     },
-    [uid, isDone, awardBadges, checkins, dropPhotoFiles, notifyPartner]
+    [uid, partsIndex, awardBadges, checkins, dropPhotoFiles, notifyPartner, showToast]
   );
 
   const nudge = useCallback(
@@ -530,14 +616,31 @@ export function StoreProvider({ children }) {
 
   const updateHabit = useCallback(
     async (id, patch) => {
+      const before = habits.find((h) => h.id === id);
       setHabits((prev) => prev.map((h) => (h.id === id ? { ...h, ...patch } : h)));
       const { error } = await supabase.from("habits").update(patch).eq("id", id);
       if (error) {
         showToast(dbError(error, "Не удалось сохранить"), "⚠️");
         loadAll();
+        return;
+      }
+
+      // Частей в дне стало больше. Прошлые отметки делались по старому
+      // правилу и были полными днями — дотягиваем их, иначе задним числом
+      // порвётся стрик и половина календаря станет наполовину закрашенной.
+      const grew = Number(patch.parts_per_day) > dayParts(before);
+      if (grew) {
+        const parts = Number(patch.parts_per_day);
+        setCheckins((prev) => prev.map((c) =>
+          c.habit_id === id && c.user_id === uid && (Number(c.parts) || 1) < parts
+            ? { ...c, parts }
+            : c));
+        // правами доступа запрос сам ограничится своими отметками
+        await supabase.from("checkins").update({ parts })
+          .eq("habit_id", id).lt("parts", parts);
       }
     },
-    [showToast, loadAll]
+    [habits, uid, showToast, loadAll]
   );
 
   const deleteHabit = useCallback(
@@ -595,6 +698,9 @@ export function StoreProvider({ children }) {
 
   const updateProfile = useCallback(
     async (patch) => {
+      const current = profiles.find((p) => p.id === uid);
+      // запоминаем только те поля, которые меняем
+      const was = Object.fromEntries(Object.keys(patch).map((k) => [k, current?.[k] ?? null]));
       setProfiles((prev) =>
         prev.some((p) => p.id === uid)
           ? prev.map((p) => (p.id === uid ? { ...p, ...patch } : p))
@@ -606,20 +712,32 @@ export function StoreProvider({ children }) {
         .select()
         .single();
       if (error) {
-        showToast("Не удалось сохранить профиль", "⚠️");
-        return;
+        // откатываем: иначе экран показывает новое имя или тему,
+        // а в базе остаётся старое — до следующего запуска
+        setProfiles((prev) => prev.map((p) => (p.id === uid ? { ...p, ...was } : p)));
+        showToast(dbError(error, "Не удалось сохранить профиль"), "⚠️");
+        return false;
       }
       if (data) setProfiles((prev) => prev.map((p) => (p.id === uid ? { ...p, ...data } : p)));
+      return true;
     },
-    [uid, showToast]
+    [uid, profiles, showToast]
   );
 
   const updatePrefs = useCallback(
     async (patch) => {
+      const was = prefs;
       setPrefs((p) => ({ ...(p || {}), ...patch }));
-      await supabase.from("notification_prefs").upsert({ user_id: uid, ...(prefs || {}), ...patch });
+      const { error } = await supabase
+        .from("notification_prefs").upsert({ user_id: uid, ...(prefs || {}), ...patch });
+      // молча проглоченная ошибка здесь дорого стоит: настройка выглядит
+      // включённой, а на сервере её нет — и напоминания не приходят
+      if (error) {
+        setPrefs(was);
+        showToast(dbError(error, "Не удалось сохранить настройку уведомлений"), "⚠️");
+      }
     },
-    [uid, prefs]
+    [uid, prefs, showToast]
   );
 
   const react = useCallback(
@@ -1651,6 +1769,15 @@ export function StoreProvider({ children }) {
         setWorkoutSets((prev) =>
           prev.map((s) => (s.id === existing.id ? { ...s, ...fields } : s))
         );
+        // запись ещё не доехала до базы — правим само задание в очереди
+        if (String(existing.id).startsWith("tmp-")) {
+          setQueue((q) => q.map((j) =>
+            j.what === "set" && j.row.session_id === session.id
+              && j.row.exercise_id === ex.id && j.row.set_no === setNo
+              ? { ...j, row: { ...j.row, ...fields } }
+              : j));
+          return true;
+        }
         const { error } = await supabase.from("workout_sets").update(fields).eq("id", existing.id);
         if (error) {
           setWorkoutSets((prev) => prev.map((s) => (s.id === existing.id ? existing : s)));
@@ -1672,14 +1799,47 @@ export function StoreProvider({ children }) {
       };
       const temp = { ...row, id: `tmp-${session.id}-${ex.id}-${setNo}` };
       setWorkoutSets((prev) => [...prev, temp]);
-      const { data, error } = await supabase.from("workout_sets").insert(row).select().single();
-      if (error) {
-        setWorkoutSets((prev) => prev.filter((s) => s.id !== temp.id));
-        showToast(dbError(error, "Не удалось записать подход"), "⚠️");
-        return false;
+
+      // в зале связи обычно нет: подход не теряем, а кладём в очередь
+      if (!navigator.onLine) {
+        setQueue((q) => [
+          ...q.filter((j) => !(j.what === "set" && j.row.session_id === session.id
+            && j.row.exercise_id === ex.id && j.row.set_no === setNo)),
+          { what: "set", row },
+        ]);
+        return true;
       }
-      setWorkoutSets((prev) => prev.map((s) => (s.id === temp.id ? data : s)));
-      return true;
+
+      const { data, error } = await supabase.from("workout_sets").insert(row).select().single();
+      if (!error) {
+        setWorkoutSets((prev) => prev.map((s) => (s.id === temp.id ? data : s)));
+        return true;
+      }
+
+      // 23505 = такой подход уже есть. Бывает от двойного нажатия и когда
+      // подход записали с другого телефона: тогда не ругаемся, а правим
+      // существующую строку — иначе отметка просто не проходила.
+      if (error.code === "23505") {
+        const { data: found } = await supabase
+          .from("workout_sets")
+          .select("*")
+          .match({ session_id: session.id, exercise_id: ex.id, set_no: setNo })
+          .maybeSingle();
+        if (found) {
+          const { data: fixed } = await supabase
+            .from("workout_sets").update(fields).eq("id", found.id).select().single();
+          const saved = fixed || { ...found, ...fields };
+          setWorkoutSets((prev) => {
+            const rest = prev.filter((s) => s.id !== temp.id && s.id !== saved.id);
+            return [...rest, saved];
+          });
+          return true;
+        }
+      }
+
+      setWorkoutSets((prev) => prev.filter((s) => s.id !== temp.id));
+      showToast(dbError(error, "Не удалось записать подход"), "⚠️");
+      return false;
     },
     [uid, workoutSets, showToast]
   );
@@ -1688,6 +1848,14 @@ export function StoreProvider({ children }) {
     async (id) => {
       const before = workoutSets.find((s) => s.id === id);
       setWorkoutSets((prev) => prev.filter((s) => s.id !== id));
+      // подход, который ещё не доехал до базы, достаточно убрать из очереди
+      if (String(id).startsWith("tmp-")) {
+        setQueue((q) => q.filter((j) => !(j.what === "set" && before
+          && j.row.session_id === before.session_id
+          && j.row.exercise_id === before.exercise_id
+          && j.row.set_no === before.set_no)));
+        return true;
+      }
       const { error } = await supabase.from("workout_sets").delete().eq("id", id);
       if (error && before) {
         setWorkoutSets((prev) => [...prev, before]);
@@ -1706,6 +1874,9 @@ export function StoreProvider({ children }) {
     writeCache("tabGap", clamped);
   }, []);
 
+  const theme = useMemo(() => me?.theme ?? null, [me]);
+  const setTheme = useCallback((id) => updateProfile({ theme: id }), [updateProfile]);
+
   const tabs = useMemo(() => me?.tabs ?? null, [me]);
   const setTabs = useCallback((next) => updateProfile({ tabs: next }), [updateProfile]);
 
@@ -1723,11 +1894,11 @@ export function StoreProvider({ children }) {
     habits, checkins, events, achievements, prefs,
     freezes, wishes, purchases, goals, tasks, places, wishlist, points, photos, freezesLeftFor,
     meds, medTakes, medEvents, takenKeys,
-    envelopes, finOps, finGoals, tabs, tabGap,
+    envelopes, finOps, finGoals, tabs, tabGap, theme,
     workouts, workoutBlocks, workoutExercises, workoutSessions, workoutSets,
     missing,
     loading, online, pendingCount: queue.length, toast,
-    isDone, doneSetFor, freezeSetFor, checkinFor,
+    isDone, doneSetFor, partialSetFor, partsOf, freezeSetFor, checkinFor,
     toggleCheckin, nudge, react,
     createHabit, updateHabit, deleteHabit, completeHabit, archiveHabit, restoreHabit, reorderHabits,
     attachPhoto, removePhoto, setNote, loadStorageUsage,
@@ -1747,7 +1918,7 @@ export function StoreProvider({ children }) {
     createExercise, updateExercise, deleteExercise, reorderExercises,
     startSession, updateSession, finishSession, deleteSession,
     logSet, deleteSet,
-    updateProfile, updatePrefs, signOut, reload: loadAll, showToast,
+    updateProfile, updatePrefs, setTheme, signOut, reload: loadAll, showToast,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

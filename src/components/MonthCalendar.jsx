@@ -3,7 +3,8 @@ import { MONTHS, monthGrid, todayISO } from "../lib/date";
 import { hex, rgba } from "../lib/theme";
 
 export default function MonthCalendar({
-  year, month, doneSet, partnerSet, freezeSet, colorKey = "mint", onPick, onShift, canEdit = true,
+  year, month, doneSet, partnerSet, freezeSet, partialSet, colorKey = "mint",
+  onPick, onShift, canEdit = true,
 }) {
   const cells = monthGrid(year, month);
   const today = todayISO();
@@ -35,7 +36,9 @@ export default function MonthCalendar({
       <div className="grid grid-cols-7 gap-1.5">
         {cells.map((c) => {
           const mine = doneSet.has(c.iso);
-          const iced = !mine && freezeSet?.has(c.iso);
+          // день начат, но не закрыт: почистил зубы утром и забыл вечером
+          const half = !mine && partialSet?.has(c.iso);
+          const iced = !mine && !half && freezeSet?.has(c.iso);
           const theirs = partnerSet?.has(c.iso);
           const future = c.iso > today;
           const both = mine && theirs;
@@ -55,6 +58,8 @@ export default function MonthCalendar({
                   ? hex(colorKey)
                   : some
                   ? rgba(colorKey, 0.34)
+                  : half
+                  ? rgba(colorKey, 0.16)
                   : iced
                   ? rgba("sky", 0.16)
                   : "rgba(255,255,255,.05)",
@@ -66,6 +71,7 @@ export default function MonthCalendar({
                   ? "rgba(255,255,255,.22)"
                   : "rgba(255,255,255,.7)",
                 opacity: future ? 0.5 : 1,
+                border: half ? `1.5px dashed ${rgba(colorKey, 0.55)}` : "1.5px solid transparent",
               }}
             >
               {iced ? <span className="text-[12px]">🧊</span> : c.day}

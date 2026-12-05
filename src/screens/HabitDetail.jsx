@@ -9,11 +9,11 @@ import { Button, CheckCircle, Progress, Row } from "../components/ui";
 import { useStore } from "../lib/store";
 import { hex, rgba } from "../lib/theme";
 import { days, humanDateFull, todayISO } from "../lib/date";
-import { bestStreak, discipline, goalProgress, scheduleLabel, streak } from "../lib/stats";
+import { bestStreak, dayParts, discipline, goalProgress, scheduleLabel, streak } from "../lib/stats";
 
 export default function HabitDetail({ habitId, onClose, onEdit, onBurst }) {
   const {
-    habits, profiles, uid, doneSetFor, freezeSetFor, toggleCheckin, nudge,
+    habits, profiles, uid, doneSetFor, partialSetFor, partsOf, freezeSetFor, toggleCheckin, nudge,
     completeHabit, archiveHabit, restoreHabit, deleteHabit, updateHabit,
   } = useStore();
 
@@ -62,6 +62,8 @@ export default function HabitDetail({ habitId, onClose, onEdit, onBurst }) {
 
   const color = habit.color || "mint";
   const canCheck = habit.kind === "shared" || habit.owner_id === uid;
+  const parts = dayParts(habit);
+  const myPartsToday = partsOf(habit.id, uid, today);
   const iDid = sets[uid]?.has(today) || false;
   const viewSet = sets[viewing] || new Set();
   const partnerOfView = participants.find((p) => p.id !== viewing);
@@ -78,14 +80,12 @@ export default function HabitDetail({ habitId, onClose, onEdit, onBurst }) {
 
   function handleCheck() {
     if (!canCheck) return;
-    if (!iDid) onBurst?.(color);
-    toggleCheckin(habit);
+    toggleCheckin(habit).then((n) => { if (n === parts) onBurst?.(color); });
   }
 
   function handleDayPick(iso) {
     if (!canCheck) return;
-    if (!sets[uid]?.has(iso)) onBurst?.(color);
-    toggleCheckin(habit, iso);
+    toggleCheckin(habit, iso).then((n) => { if (n === parts) onBurst?.(color); });
   }
 
   function shiftMonth(delta) {
@@ -114,7 +114,15 @@ export default function HabitDetail({ habitId, onClose, onEdit, onBurst }) {
             >
               •••
             </button>
-            <CheckCircle done={iDid} onClick={handleCheck} colorKey={color} size={34} disabled={!canCheck} />
+            <CheckCircle
+              done={iDid}
+              onClick={handleCheck}
+              colorKey={color}
+              size={34}
+              disabled={!canCheck}
+              parts={myPartsToday}
+              total={parts}
+            />
           </div>
         </div>
 
@@ -220,6 +228,7 @@ export default function HabitDetail({ habitId, onClose, onEdit, onBurst }) {
             doneSet={viewSet}
             partnerSet={null}
             freezeSet={freezeSets[viewing]}
+            partialSet={partialSetFor(habit.id, viewing)}
             colorKey={color}
             onShift={shiftMonth}
             onPick={handleDayPick}

@@ -4,10 +4,11 @@ import { Card, CheckCircle, Empty, Flame, Progress } from "../components/ui";
 import { useStore } from "../lib/store";
 import { hex, rgba } from "../lib/theme";
 import { MONTHS_GEN, WEEKDAY_LONG, isoWeekday, todayISO } from "../lib/date";
-import { isScheduled, scheduleLabel, streak } from "../lib/stats";
+import { dayParts, isScheduled, scheduleLabel, streak } from "../lib/stats";
+import { activeTheme, newYearCountdown } from "../lib/themes";
 
 export default function Today({ onOpenHabit, onBurst }) {
-  const { habits, uid, doneSetFor, freezeSetFor, toggleCheckin } = useStore();
+  const { habits, uid, doneSetFor, freezeSetFor, partsOf, toggleCheckin, theme } = useStore();
   const today = todayISO();
   const [showDone, setShowDone] = useState(false);
 
@@ -21,11 +22,13 @@ export default function Today({ onOpenHabit, onBurst }) {
         return {
           habit: h,
           done: set.has(today),
+          parts: partsOf(h.id, uid, today),
+          total: dayParts(h),
           streak: streak(h, set, freezeSetFor(h.id, uid)),
         };
       })
       .sort((a, b) => Number(a.done) - Number(b.done) || (a.habit.position || 0) - (b.habit.position || 0));
-  }, [habits, uid, today, doneSetFor, freezeSetFor]);
+  }, [habits, uid, today, doneSetFor, freezeSetFor, partsOf]);
 
   const left = rows.filter((r) => !r.done);
   const done = rows.filter((r) => r.done);
@@ -33,10 +36,11 @@ export default function Today({ onOpenHabit, onBurst }) {
 
   const d = new Date();
   const dateLine = `${WEEKDAY_LONG[isoWeekday(today) - 1]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+  const look = activeTheme(theme);
+  const ny = look.id === "ny" ? newYearCountdown(today) : null;
 
   function handle(r) {
-    if (!r.done) onBurst?.(r.habit.color);
-    toggleCheckin(r.habit);
+    toggleCheckin(r.habit).then((parts) => { if (parts === r.total) onBurst?.(r.habit.color); });
   }
 
   return (
@@ -45,7 +49,14 @@ export default function Today({ onOpenHabit, onBurst }) {
         <div className="text-[12px] font-bold tracking-[0.14em] text-white/35 uppercase mb-1">
           {dateLine}
         </div>
-        <h1 className="text-[29px] font-extrabold tracking-tight leading-none">Сегодня</h1>
+        <h1 className="text-[29px] font-extrabold tracking-tight leading-none">
+          Сегодня{ny && <span className="ml-2">🎄</span>}
+        </h1>
+        {ny && (
+          <div className="text-[13px] mt-2 font-semibold" style={{ color: hex("sky") }}>
+            {ny.fresh ? ny.text : `🎁 ${ny.text[0].toUpperCase()}${ny.text.slice(1)}`}
+          </div>
+        )}
       </header>
 
       {rows.length > 0 && (
@@ -140,11 +151,21 @@ function Line({ row, onOpen, onToggle }) {
         <div className="flex-1 min-w-0">
           <div className="text-[15px] font-bold truncate">{habit.title}</div>
           <div className="text-[12.5px] text-white/40 flex items-center gap-2">
-            <span className="truncate">{scheduleLabel(habit)}</span>
+            <span className="truncate">
+              {scheduleLabel(habit)}
+              {row.total > 1 && ` · ${done ? row.total : row.parts} из ${row.total}`}
+            </span>
             {row.streak > 0 && <Flame value={row.streak} size={11} />}
           </div>
         </div>
-        <CheckCircle done={done} colorKey={color} size={30} onClick={onToggle} />
+        <CheckCircle
+          done={done}
+          colorKey={color}
+          size={30}
+          parts={row.parts}
+          total={row.total}
+          onClick={onToggle}
+        />
       </div>
     </motion.div>
   );

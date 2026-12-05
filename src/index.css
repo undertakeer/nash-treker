@@ -132,3 +132,24 @@ input[type="datetime-local"] {
   background: #4C8DFF; border: 2.5px solid #fff;
   box-shadow: 0 0 0 6px rgba(76, 141, 255, .22);
 }
+
+/* ---------- оформление: снег ---------- */
+@keyframes snow-fall {
+  0%   { transform: translate3d(0, -12vh, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--drift), 112vh, 0) rotate(360deg); }
+}
+
+.snow-flake {
+  position: absolute;
+  top: 0;
+  color: #fff;
+  line-height: 1;
+  user-select: none;
+  will-change: transform;
+  animation: snow-fall linear infinite;
+}
+
+/* в системе выключены анимации — снег не падает, экран не мельтешит */
+@media (prefers-reduced-motion: reduce) {
+  .snow-flake { display: none; }
+}
